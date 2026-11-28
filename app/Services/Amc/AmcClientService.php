@@ -32,9 +32,10 @@ class AmcClientService
         'planter_qty' => 'Planter qty',
         'plant' => 'Plant',
         'plant_qty' => 'Plant qty',
+        'rate' => 'Rate', // (28/11/2026) optional; empty = the Plant master's
     ];
 
-    public const LINE_FIELDS = ['location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty'];
+    public const LINE_FIELDS = ['location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty', 'rate'];
 
     public function save(?AmcClient $client, array $data, User $actor): AmcClient
     {
@@ -135,6 +136,8 @@ class AmcClientService
                 'amc_plant_id' => $find('plant', $plants, 'plant', 'lines.0.amc_plant_id'),
                 'plant_qty' => $cell('plant_qty'),
             ];
+            // (28/11/2026) the entry's Rate, typed like on the page; only with a plant
+            $line['rate'] = $line['amc_plant_id'] !== null || $cell('plant') !== null ? AmcClientRequest::amount($cell('rate')) : null;
             $v = Validator::make(['name' => $name, 'amc_vertical_id' => $vertical, 'lines' => [$line]], AmcClientRequest::fieldRules(), AmcClientRequest::fieldMessages(), AmcClientRequest::fieldAttributes());
             $key = mb_strtolower((string) $name);
             if ($party && AmcClient::where('party_id', $party->id)->exists() && ! isset($known[$key])) {
@@ -155,7 +158,7 @@ class AmcClientService
             }
             $groups[$key] ??= ['name' => $name, 'party_id' => $party->id, 'amc_vertical_id' => $vertical, '_row' => $row['_row'], 'lines' => []];
             // A row with nothing but the customer name and segment adds the client with no line.
-            if (array_filter($line, fn ($x) => $x !== null)) {
+            if (array_filter(array_diff_key($line, ['rate' => 1]), fn ($x) => $x !== null)) {
                 foreach (['planter_qty', 'plant_qty'] as $q) {
                     $line[$q] = $line[$q] === null ? null : (int) $line[$q];
                 }
@@ -205,7 +208,7 @@ class AmcClientService
         return implode(' · ', array_filter([
             $l->location_1, $l->location_2,
             $l->planter ? $l->planter->name.($l->planter_qty !== null ? ' × '.$l->planter_qty : '') : null,
-            $l->plant ? $l->plant->label().($l->plant_qty !== null ? ' × '.$l->plant_qty : '') : null,
+            $l->plant ? $l->plant->label().($l->plant_qty !== null ? ' × '.$l->plant_qty : '').(($rate = $l->effectiveRate()) !== null ? ' @ ₹'.\App\Support\Money::indian($rate, 2) : '') : null,
         ], fn ($v) => (string) $v !== ''));
     }
 }

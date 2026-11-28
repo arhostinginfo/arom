@@ -13,7 +13,8 @@ use Illuminate\Validation\Validator;
  * Add / edit a Return & Replace entry. (23/11/2026) It holds rows: each one an entry of the chosen Location of the
  * customer. The planter, plant, plant size and rate come from the entry and the Plant master and are not typed; only the
  * planter qty and plant qty (each at most the entry's own qty in the AMC Client Inventory) and the row's quality are
- * chosen. Replace date on or after the request date.
+ * chosen. Replace date on or after the request date. (28/11/2026) The Rate of each row is typed too: pre-filled from the
+ * entry's Rate in the AMC Client Inventory (else the Plant master's), an amount from 0 with at most 2 decimals.
  */
 class AmcReturnRequest extends FormRequest
 {
@@ -43,7 +44,11 @@ class AmcReturnRequest extends FormRequest
                 }
                 // (23/11/2026) quality is per row; a post with one quality for the entry (an older page) gives it to each row
                 $row['quality'] ??= $blank($this->input('quality'));
-                unset($row['rate']); // taken from the Plant master, never typed
+                // (28/11/2026) the row's Rate is typed (pre-filled from the entry's inventory Rate, else the Plant master's);
+                // a row posted without one (an older page) keeps the saved / default rate (see AmcReturnService)
+                if (array_key_exists('rate', $row)) {
+                    $row['rate'] = AmcClientRequest::amount($row['rate']);
+                }
                 // a row of an entry takes the entry's planter and plant (filled in by the service), never what is posted
                 if ($row['amc_client_line_id'] !== null) {
                     $row['amc_planter_id'] = $row['amc_plant_id'] = $row['location_2'] = null;
@@ -85,6 +90,7 @@ class AmcReturnRequest extends FormRequest
             'items.*.planter_qty' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'items.*.amc_plant_id' => ['nullable', 'integer', $master('amc_plants', 'amc_plant_id')],
             'items.*.plant_qty' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'items.*.rate' => AmcClientRequest::rateRules(), // (28/11/2026) typed
             'items.*.quality' => ['required', Rule::in(config('amc.qualities'))],
             'request_date' => ['required', 'date_format:d/m/Y'],
             'replace_date' => ['nullable', 'date_format:d/m/Y'],
@@ -190,7 +196,7 @@ class AmcReturnRequest extends FormRequest
             'items.*.quality.required' => 'Choose the quality.',
             'items.*.quality.in' => 'Choose the quality.',
             'gardener_id.exists' => 'Choose an active AMC employee whose role is Gardener.',
-        ];
+        ] + AmcClientRequest::rateMessages('items.*.rate');
     }
 
     public function attributes(): array

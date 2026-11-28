@@ -1,6 +1,6 @@
 {{--
-  Sales (SALES tab): tax invoice and sales order on one page (A24). The Tax invoice card comes first; the Sales order card
-  is closed by default (D5) and opens from the menu's Sales Order item. Each card has its own entry picker, form and error
+  Sales (SALES tab): one view for Sales › Tax Invoice and Sales › Sales Order. Since 28/11/2026 each menu item shows
+  only its own card (they were on one page before, A24): $open is 'invoice' or 'order'. Each card has its own entry picker, form and error
   bag ("invoice", "order"), so a mistake on one card never shows on the other.
 --}}
 @php
@@ -91,17 +91,23 @@
   $soParty = $sv('party_id');
   $soCurrency = $soParty ? (\App\Models\Party::with('currency')->find($soParty)?->currency?->code ?? 'INR') : 'INR';
   $soRateItems = \App\Models\Item::with('currency:id,code')->whereIn('id', array_filter(array_column(array_map(fn ($l) => (array) $l, $soLines), 'item_id')))->get()->keyBy('id');
-  $soOpen = $open === 'order' || $oe->any();
 @endphp
-@extends('layouts.app', ['title' => $open === 'order' ? 'Sales order' : 'Tax invoice', 'crumbs' => [['Sales', route('sales.invoices.index')], [$open === 'order' ? 'Sales order' : 'Tax invoice', null]]])
+@extends('layouts.app', ['title' => $open === 'order' ? 'Sales Order' : \Illuminate\Support\Str::title($invTitle), 'crumbs' => [['Sales', route($open === 'order' ? 'sales.orders.index' : 'sales.invoices.index')], [$open === 'order' ? 'Sales Order' : 'Tax Invoice', null]]])
 
 @section('content')
 <div class="pagehd">
-  <h1>Sales</h1>
+  {{-- (28/11/2026) page titles in Title Case, like the menu --}}
+  <h1>{{ $open === 'order' ? 'Sales Order' : \Illuminate\Support\Str::title($invTitle) }}</h1>
   <span class="sp"></span>
-  <span class="cap muted">Unit: {{ $unit?->name ?? 'none' }} · Tax invoice and sales order on one page</span>
-  @can('sales-order.view')<a class="btn sec sm" href="#soCard" data-go-so><svg class="ico"><use href="#i-down"/></svg>Sales order</a>@endcan
+  <span class="cap muted">Unit: {{ $unit?->name ?? 'none' }}</span>
+  {{-- (28/11/2026) Tax invoice and Sales order are separate pages; a button opens the other one. --}}
+  @if ($open === 'order')
+    @can('tax-invoice.view')<a class="btn sec sm" href="{{ route('sales.invoices.index') }}"><svg class="ico"><use href="#i-file"/></svg>Tax Invoice</a>@endcan
+  @else
+    @can('sales-order.view')<a class="btn sec sm" href="{{ route('sales.orders.index') }}"><svg class="ico"><use href="#i-file"/></svg>Sales Order</a>@endcan
+  @endif
 </div>
+@if ($open !== 'order')
 @unless ($company->exists && $company->gstin)
   @can('masters.edit')
     <div class="alert info"><svg class="ico"><use href="#i-info"/></svg><span>Enter your company's GSTIN in <a href="{{ route('admin.company.edit') }}">Admin › Masters › Company</a>. It decides CGST + SGST or IGST and is printed on invoices.</span></div>
@@ -113,14 +119,14 @@
   @endcan
 @endunless
 
-{{-- ================= Tax invoice ================= --}}
+{{-- ================= Tax invoice (Sales › Tax Invoice only) ================= --}}
 @can('tax-invoice.view')
 <div class="sectcard" id="invCard">
   <div class="sh">
-    <h2>{{ $invTitle }}</h2>
+    <h2>{{ \Illuminate\Support\Str::title($invTitle) }}</h2>
     @if ($inv->exists)<span class="badge {{ $invLocked ? 'b-err' : 'b-ok' }}">{{ $invLocked ? 'Cancelled' : $inv->supply_type }}</span>@endif
     <span class="sp"></span>
-    <div class="autono"><span>{{ $invTitle }} no <b>{{ $inv->invoice_no ?? 'on save' }}</b></span></div>
+    <div class="autono"><span>{{ \Illuminate\Support\Str::title($invTitle) }} No. <b>{{ $inv->invoice_no ?? '(Auto-generated on save)' }}</b></span></div>
   </div>
   <div class="sb">
     @include('crm.partials.entrybar', [
@@ -182,7 +188,7 @@
         </div>
         @if ($ips->show('sales_order_id'))
         <div class="field">
-          <label for="inv_sales_order_id">PO no{{ $ips->star('sales_order_id') }}</label>
+          <label for="inv_sales_order_id">PO No.{{ $ips->star('sales_order_id') }}</label>
           <select class="inp @error('sales_order_id', 'invoice') err @enderror" id="inv_sales_order_id" name="sales_order_id" data-lines-url="{{ route('sales.orders.po-lines', ['order' => '__ID__']) }}" @if ($ips->req('sales_order_id')) aria-required="true" @endif>
             <option value="">{{ $invParty && $poOptions->isEmpty() ? 'No approved sales order for this party.' : 'No PO selected' }}</option>
             @foreach ($poOptions as $id => $label)<option value="{{ $id }}" @selected((string) $invPo === (string) $id)>{{ $label }}</option>@endforeach
@@ -223,7 +229,7 @@
         @endif
         @if ($ips->show('vehicle_no'))
         <div class="field">
-          <label for="vehicle_no">Vehicle no{{ $ips->star('vehicle_no') }}</label>
+          <label for="vehicle_no">Vehicle No.{{ $ips->star('vehicle_no') }}</label>
           <input class="inp @error('vehicle_no', 'invoice') err @enderror" id="vehicle_no" name="vehicle_no" value="{{ $iv('vehicle_no') }}" maxlength="20" placeholder="e.g. MH 14 AB 1234" style="text-transform:uppercase" @required($ips->req('vehicle_no'))>
           @include('partials.ferr', ['name' => 'vehicle_no', 'bag' => 'invoice'])
         </div>
@@ -350,17 +356,18 @@
 @endif
 @include('crm.partials.history', ['history' => $invHistory])
 @endcan
+@endif
 
-{{-- ================= Sales order (closed by default, D5); approvers see it read-only with Approve / Reject ================= --}}
+{{-- ================= Sales order (Sales › Sales Order only); approvers see it read-only with Approve / Reject ================= --}}
+@if ($open === 'order')
 @canany(['sales-order.view', 'sales-order-approval.view'])
-<details class="sectcard soCard" id="soCard" @if ($soOpen) open @endif @if ($open === 'order' && ! $ie->any()) data-focus @endif style="margin-top:16px">
-  <summary class="sh" style="cursor:pointer;list-style:none">
-    <h2>Sales order</h2>
+<div class="sectcard soCard" id="soCard">
+  <div class="sh">
+    <h2>Sales Order</h2>
     @if ($so->exists)<span class="badge {{ $so->badgeClass() }}">{{ $so->status }}</span>@endif
     <span class="sp"></span>
-    <div class="autono"><span>SO no <b>{{ $so->so_no ?? 'on save' }}</b></span></div>
-    <span class="btn sec sm" aria-hidden="true"><svg class="ico chev"><use href="#i-down"/></svg><span class="when-open">Hide</span><span class="when-shut">Show</span></span>
-  </summary>
+    <div class="autono"><span>SO No. <b>{{ $so->so_no ?? '(Auto-generated on save)' }}</b></span></div>
+  </div>
   <div class="sb">
     @include('crm.partials.entrybar', [
       'action' => route('sales.orders.index'), 'lookupUrl' => route('sales.orders.lookup'), 'q' => $q, 'options' => $soOptions, 'current' => $so->exists,
@@ -440,7 +447,7 @@
         @endif
         @if ($sps->show('revision'))
         <div class="field">
-          <label for="revision_no">Rev no{{ $sps->star('revision') }}</label>
+          <label for="revision_no">Rev No.{{ $sps->star('revision') }}</label>
           <input class="inp num @error('revision_no', 'order') err @enderror" id="revision_no" name="revision_no" value="{{ $sv('revision_no') }}" maxlength="10" @required($sps->req('revision'))>
           <span class="hint txt">The customer PO's revision.</span>
           @include('partials.ferr', ['name' => 'revision_no', 'bag' => 'order'])
@@ -519,7 +526,7 @@
       @include('crm.partials.history', ['history' => $soHistory])
     @endif
   </div>
-</details>
+</div>
 
 <template id="soLineTpl">
   <tr>
@@ -565,6 +572,7 @@
   ])
 @endcan
 @endcanany
+@endif
 @endsection
 
 @push('scripts')

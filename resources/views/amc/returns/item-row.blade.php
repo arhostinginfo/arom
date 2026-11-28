@@ -1,7 +1,7 @@
 {{-- (23/11/2026) One row of a Return & Replace entry: $n (index or __N__), $it (the row's values), $entry (its entry of the
-     AMC Client Inventory, or null), $planters / $plants (id => master row). Location 2, Planter, Plant, Plant size and
-     Rate come from the entry and the masters and are shown as text; only the two quantities and the quality are chosen,
-     each quantity at most the entry's own. --}}
+     AMC Client Inventory, or null), $planters / $plants (id => master row). Location 2, Planter, Plant and Plant size
+     come from the entry and the masters and are shown as text; the two quantities (each at most the entry's own), the
+     Rate (28/11/2026: typed, pre-filled from the entry's inventory Rate, else the Plant master's) and the quality are entered. --}}
 @php
   $entry ??= null;
   $planterId = $entry ? $entry->amc_planter_id : ($it['amc_planter_id'] ?? null);
@@ -10,12 +10,13 @@
   $l2 = $entry ? $entry->location_2 : ($it['location_2'] ?? null);
   $maxP = $entry?->planter_qty;
   $maxQ = $entry?->plant_qty;
-  // (24/11/2026) a saved row keeps its own rate and size; a new one takes the Plant master's
-  $rate = ! empty($it['saved']) ? $it['saved_rate'] : $pl?->rate;
+  // (24/11/2026) a saved row keeps its own rate and size; a new one takes the Plant master's. (28/11/2026) The Rate box:
+  // as posted / saved, else the entry's inventory Rate, else the Plant master's.
+  $rate = \App\Models\Amc\AmcReturnItem::rowRate($it, $entry, $pl);
   $size = ! empty($it['saved']) ? $it['saved_size'] : $pl?->size;
-  $amt = $rate !== null && is_numeric($it['plant_qty'] ?? null) ? (float) $rate * (int) $it['plant_qty'] : null;
+  $amt = \App\Models\Amc\AmcReturnItem::rowAmount($rate, $it['plant_qty'] ?? null);
 @endphp
-<tr data-item data-line="{{ $it['amc_client_line_id'] ?? '' }}" data-rate="{{ $rate }}">
+<tr data-item data-line="{{ $it['amc_client_line_id'] ?? '' }}">
   <td data-label="Location 2">
     <input type="hidden" name="items[{{ $n }}][amc_client_line_id]" value="{{ $it['amc_client_line_id'] ?? '' }}" data-f="line">
     @unless ($entry)<input type="hidden" name="items[{{ $n }}][location_2]" value="{{ $l2 }}">@endunless{{-- (24/11/2026, test fix) a row without an entry keeps its own --}}
@@ -41,7 +42,10 @@
     <span class="hint txt" data-f="qmax">@if ($maxQ !== null)of {{ $maxQ }}@endif</span>
     @include('partials.ferr', ['name' => "items.$n.plant_qty"])
   </td>
-  <td data-label="Rate (₹)" class="r num"><span data-f="rate">{{ $rate !== null ? \App\Support\Money::indian($rate, 2) : '' }}</span></td>
+  <td data-label="Rate (₹)">
+    <input class="inp num @error("items.$n.rate") err @enderror" name="items[{{ $n }}][rate]" value="{{ $rate }}" inputmode="decimal" maxlength="15" aria-label="Rate (₹)" placeholder="0.00" data-f="rate" style="max-width:110px" @if ($entry && ! $plantId) disabled @endif>
+    @include('partials.ferr', ['name' => "items.$n.rate"])
+  </td>
   <td data-label="Amount (₹)" class="r num"><span data-f="amount">{{ $amt !== null ? \App\Support\Money::indian($amt, 2) : '' }}</span></td>
   <td data-label="Quality">
     <select class="inp @error("items.$n.quality") err @enderror" name="items[{{ $n }}][quality]" aria-label="Quality" aria-required="true" data-f="quality">

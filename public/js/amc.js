@@ -3,6 +3,8 @@
 (function(){
 'use strict';
 var $=function(s,r){return (r||document).querySelector(s)}, $$=function(s,r){return [].slice.call((r||document).querySelectorAll(s))};
+// (28/11/2026) A typed Rate: an amount with at most 2 decimals ("1,250.50" or "₹ 120" too, as on the server), else NaN.
+function amt2(v){v=String(v==null?'':v).replace(/[,\s\u20B9]/g,'');return /^\d+(\.\d{0,2})?$|^\.\d{1,2}$/.test(v)?parseFloat(v):NaN}
 function esc(v){var d=document.createElement('div');d.textContent=v==null?'':String(v);return d.innerHTML.replace(/"/g,'&quot;').replace(/'/g,'&#39;')} // (24/11/2026) also safe inside attributes
 
 /* Dialogs: [data-open="#id"] shows the overlay, [data-x] or Escape hides it; [data-autoopen] opens on load. */
@@ -73,20 +75,30 @@ if(locs&&rowTpl&&locTpl){
   $$('[data-add-loc]').forEach(function(b){b.addEventListener('click',function(){
     locs.insertAdjacentHTML('beforeend',locTpl.innerHTML);var block=locs.lastElementChild;addRow(block);$('[data-loc1]',block).focus();
   })});
-  // (24/11/2026) Rate from the chosen plant (Plant master), Amount = Rate x Plant qty, totals per Location and for the customer
+  // (24/11/2026) Amount = Rate x Plant qty, totals per Location and for the customer; (28/11/2026) Rate typed, pre-filled from the Plant master
   var ifmt=function(n){return n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})};
   var invCalc=function(){var all=0;
     $$('[data-loc]',locs).forEach(function(block){var sum=0;
       $$('[data-inv-row]',block).forEach(function(tr){
-        var s=tr.querySelector('[data-inv-plant]'),o=s&&s.selectedIndex>=0?s.options[s.selectedIndex]:null,rate=o&&o.dataset.rate!==undefined&&o.dataset.rate!==''?parseFloat(o.dataset.rate):NaN;
+        var r=tr.querySelector('[data-inv-rate]'),rate=r?amt2(r.value):NaN;
         var q=tr.querySelector('[data-inv-qty]'),n=q&&/^\d+$/.test(q.value.trim())?parseInt(q.value,10):NaN;
         var amt=!isNaN(rate)&&!isNaN(n)?rate*n:null;if(amt!==null)sum+=amt;
-        var r=tr.querySelector('[data-inv-rate]'),a=tr.querySelector('[data-inv-amount]');
-        if(r)r.textContent=isNaN(rate)?'':ifmt(rate);if(a)a.textContent=amt===null?'':ifmt(amt)});
+        var a=tr.querySelector('[data-inv-amount]');if(a)a.textContent=amt===null?'':ifmt(amt)});
       var t=block.querySelector('[data-inv-loctotal]');if(t)t.textContent=ifmt(sum);all+=sum});
     var g=$('#amcInvTotal');if(g)g.textContent=ifmt(all)};
-  locs.addEventListener('input',function(e){if(e.target.matches('[data-inv-qty]'))invCalc()});
-  locs.addEventListener('change',function(e){if(e.target.matches('[data-inv-plant],[data-inv-qty]'))invCalc()});
+  // (28/11/2026) choosing a plant fills Rate from the Plant master when the box is empty or still holds the previous
+  // plant's rate; a rate the user typed stays. Box and default are compared as amounts ("120" = "120.00").
+  var fillRate=function(sel){
+    var tr=sel.closest('[data-inv-row]'),r=tr&&tr.querySelector('[data-inv-rate]');if(!r)return;
+    var o=sel.selectedIndex>=0?sel.options[sel.selectedIndex]:null,nd=o&&o.value!==''?(o.dataset.rate||''):'';
+    var cur=r.value.trim(),od=r.dataset.default||'';
+    // (28/11/2026) no plant = no rate (the server drops it), so the box is cleared
+    if(nd===''&&!(o&&o.value!=='')){if(r.value!==''){r.value='';r.dispatchEvent(new Event('input',{bubbles:true}))}}
+    else if(cur===''||(od!==''&&amt2(cur)===amt2(od))){if(r.value!==nd){r.value=nd;r.dispatchEvent(new Event('input',{bubbles:true}))}}
+    r.dataset.default=nd;
+  };
+  locs.addEventListener('input',function(e){if(e.target.matches('[data-inv-qty],[data-inv-rate]'))invCalc()});
+  locs.addEventListener('change',function(e){if(e.target.matches('[data-inv-plant]'))fillRate(e.target);if(e.target.matches('[data-inv-plant],[data-inv-qty],[data-inv-rate]'))invCalc()});
   locs.addEventListener('click',function(e){if(e.target.closest('button'))setTimeout(invCalc,0)});
   $$('[data-add-loc]').forEach(function(b){b.addEventListener('click',function(){setTimeout(invCalc,0)})});
   invCalc(); // values the browser restored after Back / refresh
@@ -134,9 +146,10 @@ if(cSel&&cBox){
 
 /* Return & Replace (22/11/2026, rows 23/11/2026): the customer fills its Location list and, from its Active contract
    (else the client), the AMC type and gardener. Picking a Location shows its entries from the AMC Client Inventory with
-   what has been replaced so far; clicking an entry adds it to the return as a row. Location 2, planter, plant, plant size
-   and rate are shown as text (from the entry and the Plant master); only the planter qty and plant qty (each at most the
-   entry's own) and the quality are entered. Amount = rate × plant qty, with the total below. */
+   what has been replaced so far; clicking an entry adds it to the return as a row. Location 2, planter, plant and plant
+   size are shown as text (from the entry and the Plant master); the planter qty and plant qty (each at most the entry's
+   own), the rate (28/11/2026: typed, pre-filled from the entry's Rate) and the quality are entered. Amount = rate × plant
+   qty, with the total below. */
 var rForm=$('#amcReturnForm');
 if(rForm){
   var rc=$('#amc_client_id',rForm),loc=$('#amc_location_1',rForm),box=$('#amcLocEntries',rForm),rows=$('#amcLocRows',rForm),
@@ -180,7 +193,7 @@ if(rForm){
   var calc=function(){
     var sum=0;
     itemRows().forEach(function(tr){
-      var rate=parseFloat(tr.dataset.rate),q=f(tr,'qty'),n=q&&/^\d+$/.test(q.value.trim())?parseInt(q.value,10):NaN,a=f(tr,'amount');
+      var ri=f(tr,'rate'),rate=ri&&!ri.disabled?amt2(ri.value):NaN,q=f(tr,'qty'),n=q&&/^\d+$/.test(q.value.trim())?parseInt(q.value,10):NaN,a=f(tr,'amount');
       var amt=!isNaN(rate)&&!isNaN(n)?rate*n:null;if(amt!==null)sum+=amt;
       if(a)a.textContent=amt===null?'':fmt(amt);
       ['pqty','qty'].forEach(function(k){var i=f(tr,k);if(!i)return;var max=i.dataset.max,v=i.value.trim();var over=max!==undefined&&max!==''&&/^\d+$/.test(v)&&parseInt(v,10)>parseInt(max,10);
@@ -207,8 +220,8 @@ if(rForm){
     f(tr,'planter').textContent=en.dataset.planter?(en.dataset.planterName||''):'';
     f(tr,'plant').textContent=en.dataset.plant?(en.dataset.plantName||''):'';
     f(tr,'size').textContent=en.dataset.plant?(en.dataset.size||''):'';
-    tr.dataset.rate=en.dataset.plant?(en.dataset.rate||''):'';
-    f(tr,'rate').textContent=tr.dataset.rate!==''?fmt(parseFloat(tr.dataset.rate)):'';
+    // (28/11/2026) the Rate box: the entry's Rate in the AMC Client Inventory (else the Plant master's); can be changed
+    var ri=f(tr,'rate');ri.value=en.dataset.plant?(en.dataset.rate||''):'';ri.disabled=!en.dataset.plant;
     setQty(tr,'pqty',!!en.dataset.planter,en.dataset.pqty);
     setQty(tr,'qty',!!en.dataset.plant,en.dataset.qty);
     items.appendChild(tr);touched(tr);
@@ -220,7 +233,7 @@ if(rForm){
   var dropRow=function(tr){if(tr&&tr.parentNode){touched(tr);tr.parentNode.removeChild(tr)}mark();calc()};
   rows.addEventListener('click',function(e){if(e.target.closest('a'))return;var tr=e.target.closest('tr');if(tr&&!tr.hidden)addEntry(tr)});
   items.addEventListener('click',function(e){var b=e.target.closest('[data-del-item]');if(b)dropRow(b.closest('tr'))});
-  items.addEventListener('input',function(e){if(e.target.dataset.f==='qty'||e.target.dataset.f==='pqty')calc()});
+  items.addEventListener('input',function(e){var k=e.target.dataset.f;if(k==='qty'||k==='pqty'||k==='rate')calc()});
   // A new Location: rows of the other Location go, after a yes.
   var lastLoc=loc.value;
   loc.addEventListener('change',function(){

@@ -160,6 +160,7 @@ class AmcReturnController extends Controller
         $items = old('items') !== null || old('amc_client_id') !== null ? array_filter((array) old('items'), 'is_array') : ($r->exists ? $r->items()->get()->map(fn ($i) => [
             'amc_client_line_id' => $i->amc_client_line_id, 'location_2' => $i->location_2, 'amc_planter_id' => $i->amc_planter_id, 'planter_qty' => $i->planter_qty,
             'amc_plant_id' => $i->amc_plant_id, 'plant_size' => $i->plant_size, 'plant_qty' => $i->plant_qty,
+            'rate' => $i->rate, // (28/11/2026) the row's own Rate, shown in its Rate box
             'quality' => $i->quality,
         ])->all() : []);
         // (24/11/2026) a saved row shows (and keeps) its own plant size and rate; also after a refused save

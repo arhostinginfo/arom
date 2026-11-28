@@ -260,10 +260,10 @@ class AmcEndToEndTest extends TestCase
         $this->actingAs($admin)->get(route('amc.clients.index', ['q' => 'rich']))->assertOk()->assertSee('Rich Next')->assertDontSee('Smart Work');
         $this->actingAs($admin)->get(route('amc.clients.index', ['vertical' => $m['rental']]))->assertOk()->assertSee('Smart Work')->assertDontSee('Rich Next');
         $csv = $this->csvRows($this->actingAs($admin)->get(route('amc.clients.export'))->assertOk()->streamedContent());
-        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty'], $csv[0]);
-        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10'], $csv);
-        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Rose', '20'], $csv);
-        $this->assertContains(['Rich Next', 'AMC', 'ASTP', '', '', '', 'Rose', '10'], $csv);
+        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty', 'Rate'], $csv[0]);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10', ''], $csv);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Rose', '20', ''], $csv);
+        $this->assertContains(['Rich Next', 'AMC', 'ASTP', '', '', '', 'Rose', '10', ''], $csv);
         $this->assertCount(4, $csv);
 
         // ---- Customer PO / AMC: the form, customer details on select, validation.
@@ -498,7 +498,7 @@ class AmcEndToEndTest extends TestCase
         $this->mastersOverHttp($admin);
         $tpl = $this->actingAs($admin)->get(route('amc.clients.template'))->assertOk()->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $tpl);
-        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty'], $this->csvRows($tpl)[0]);
+        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty', 'Rate'], $this->csvRows($tpl)[0]);
 
         // A file with an error on the last row: nothing at all is saved, the row is named.
         $bad = "Customer name,Business segment,Location 1,Location 2,Planter,Planter qty,Plant,Plant qty\n"

@@ -135,7 +135,8 @@
                 @foreach ($enquiryOptions as $id => $label)<option value="{{ $id }}" @selected((string) $v('enquiry_id') === (string) $id)>{{ $label }}</option>@endforeach
               </select>
             </div>
-            <span class="hint txt">The client and enquiry no come from the enquiry. Open a quotation from the enquiry page to fill the contact person and site name too.</span>
+            {{-- (28/11/2026) tester: clearer wording, and a way to start a brand-new enquiry --}}
+            <span class="hint txt">Client and enquiry details are auto-filled from the selected enquiry. Open a quotation from the enquiry page to fill the contact person and site name too.@can('enquiry.add') Not in the list? <a href="{{ route('crm.enquiries.create') }}">+ New enquiry</a>, then make the quotation from it.@endcan</span>
             @include('partials.ferr', ['name' => 'enquiry_id'])
           @else
             <span class="lbl" style="font-size:13px;font-weight:500">Client</span>

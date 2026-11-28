@@ -295,10 +295,16 @@ class CustomerPoService
         }
         $closed = $q->is_latest && in_array($q->status, [QuotationStatus::Rejected, QuotationStatus::Expired], true);
 
-        return $closed
-            ? $q->activityLabel().' is '.$q->status->value.'. Set its customer status to Accepted, or Revise it, before entering a PO.'
-            : $q->activityLabel().' is '.($q->is_latest ? $q->status->value : 'an earlier revision')
-                .'. A PO can be entered only against the current revision of a quotation sent to the customer.';
+        if ($closed) {
+            return $q->activityLabel().' is '.$q->status->value.'. Set its customer status to Accepted, or Revise it, before entering a PO.';
+        }
+        // (28/11/2026) tester: say what to do next for an approved quotation not sent yet
+        if ($q->is_latest && $q->status === QuotationStatus::Approved) {
+            return $q->activityLabel().' is Approved but not sent yet. Open the quotation and click Mark as sent, then enter the PO.';
+        }
+
+        return $q->activityLabel().' is '.($q->is_latest ? $q->status->value : 'an earlier revision')
+            .'. A PO can be entered only against the current revision of a quotation sent to the customer.';
     }
 
     /**

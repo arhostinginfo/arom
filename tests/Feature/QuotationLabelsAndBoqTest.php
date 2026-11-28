@@ -187,6 +187,28 @@ class QuotationLabelsAndBoqTest extends TestCase
         $this->assertSame([$rev->id], Document::pluck('documentable_id')->all());
     }
 
+    /** (28/11/2026) Tester report: Enquiry help text reworded, "+ New enquiry" link for users who can add enquiries; Prospects/Leads title; Sales titles. */
+    public function test_tester_report_wording(): void
+    {
+        $admin = $this->admin();
+        $html = $this->actingAs($admin)->get('/crm/quotations/create')->assertOk()->getContent();
+        $this->assertStringContainsString('Client and enquiry details are auto-filled from the selected enquiry.', $html);
+        $this->assertStringContainsString('href="'.route('crm.enquiries.create').'">+ New enquiry</a>', $html);
+
+        $this->actingAs($admin)->get(route('crm.prospects.index'))->assertOk()->assertSee('<h1>Prospects/Leads</h1>', false)->assertSee('Prospects/Leads');
+        $this->assertSame('Prospects/Leads', collect(config('nursery.menu'))->flatten(1)->firstWhere('route', 'crm.prospects.index')['title'] ?? 'Prospects/Leads');
+
+        $inv = $this->actingAs($admin)->get('/sales/invoices')->assertOk()->getContent();
+        $this->assertStringContainsString('<h1>Tax Invoice</h1>', $inv);
+        $this->assertStringContainsString('No. <b>(Auto-generated on save)</b>', $inv);
+        $this->assertMatchesRegularExpression('#>PO No\.(<span class="req">\*</span>)?</label>#', $inv);
+        $this->assertMatchesRegularExpression('#>Vehicle No\.(<span class="req">\*</span>)?</label>#', $inv);
+        $so = $this->actingAs($admin)->get('/sales/orders')->assertOk()->getContent();
+        $this->assertStringContainsString('<h1>Sales Order</h1>', $so);
+        $this->assertStringContainsString('SO No. <b>(Auto-generated on save)</b>', $so);
+        $this->assertMatchesRegularExpression('#>Rev No\.(<span class="req">\*</span>)?</label>#', $so);
+    }
+
     /** (27/11/2026) After an error (a wrong BOQ file) the items typed on the page (sent as lines_json) are shown again. */
     public function test_typed_items_come_back_after_an_error(): void
     {

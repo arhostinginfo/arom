@@ -46,6 +46,14 @@ class AmcClientRequest extends FormRequest
                 continue;
             }
             $l = array_map(fn ($v) => is_string($v) ? (($v = preg_replace('/\s+/', ' ', trim($v))) === '' ? null : $v) : $v, $l);
+            // (28/11/2026) Rate is typed (pre-filled from the Plant master): "1,250.50" or "₹ 120" are taken as amounts. It
+            // belongs to the plant, so an entry without a plant keeps none; a rate alone does not make an entry.
+            if (array_key_exists('rate', $l)) {
+                $l['rate'] = self::amount($l['rate']);
+                if (($l['amc_plant_id'] ?? null) === null) {
+                    $l['rate'] = null;
+                }
+            }
             $filled = array_filter(array_intersect_key($l, array_flip(['location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty'])), fn ($v) => $v !== null);
             if ($filled) {
                 $lines[$k] = $l;
@@ -110,7 +118,38 @@ class AmcClientRequest extends FormRequest
             'lines.*.planter_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'lines.*.amc_plant_id' => ['nullable', 'integer', Rule::exists('amc_plants', 'id')],
             'lines.*.plant_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
+            'lines.*.rate' => self::rateRules(), // (28/11/2026)
         ];
+    }
+
+    /** (28/11/2026) A typed Rate (₹): an amount from 0 with at most 2 decimals; shared with the Return & Replace rows. */
+    public const RATE_MAX = 99999999.99;
+
+    public static function rateRules(): array
+    {
+        return ['nullable', 'bail', 'numeric', 'decimal:0,2', 'min:0', 'max:'.self::RATE_MAX];
+    }
+
+    /** (28/11/2026) The messages of rateRules() for the field $key (e.g. "lines.*.rate"). */
+    public static function rateMessages(string $key): array
+    {
+        return [
+            $key.'.numeric' => 'Enter the rate as an amount, e.g. 120 or 120.50.',
+            $key.'.decimal' => 'Enter the rate with at most 2 decimals, e.g. 120.50.',
+            $key.'.min' => 'The rate cannot be below 0.',
+            $key.'.max' => 'The rate can be at most 9,99,99,999.99.',
+        ];
+    }
+
+    /** (28/11/2026) "₹ 1,250.50" -> "1250.50"; an empty value is null; anything else is left for the rules to refuse. */
+    public static function amount($v): ?string
+    {
+        if ($v === null || is_array($v)) {
+            return $v === null ? null : 'invalid';
+        }
+        $v = str_replace([',', '₹', ' '], '', trim((string) $v));
+
+        return $v === '' ? null : $v;
     }
 
     public static function fieldMessages(): array
@@ -124,7 +163,7 @@ class AmcClientRequest extends FormRequest
             'lines.max' => 'A client can have at most '.self::MAX_LINES.' lines on this form. Import a CSV file for more.',
             'lines.*.planter_qty.integer' => 'Planter qty must be a whole number.',
             'lines.*.plant_qty.integer' => 'Plant qty must be a whole number.',
-        ];
+        ] + self::rateMessages('lines.*.rate');
     }
 
     public static function fieldAttributes(): array
@@ -133,7 +172,7 @@ class AmcClientRequest extends FormRequest
             'name' => 'customer name', 'amc_vertical_id' => 'business segment',
             'lines.*.location_1' => 'location 1', 'lines.*.location_2' => 'location 2',
             'lines.*.amc_planter_id' => 'planter', 'lines.*.planter_qty' => 'planter qty',
-            'lines.*.amc_plant_id' => 'plant', 'lines.*.plant_qty' => 'plant qty',
+            'lines.*.amc_plant_id' => 'plant', 'lines.*.plant_qty' => 'plant qty', 'lines.*.rate' => 'rate',
         ];
     }
 

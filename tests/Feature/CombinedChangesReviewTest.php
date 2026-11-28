@@ -492,9 +492,13 @@ class CombinedChangesReviewTest extends TestCase
             $html = $this->actingAs($this->admin())->get($url)->assertOk()->getContent();
             $this->assertStringNotContainsString('data-open="invoice"', $html, $url);
             $this->assertStringNotContainsString('data-open="order"', $html, $url);
-            $this->assertStringContainsString('data-open="#soImport"', $html, $url);
-            $this->assertStringContainsString('<a class="btn iob iob-csv" href="'.route('sales.invoices.export').'"', $html, $url);
-            $this->assertStringContainsString('<a class="btn iob iob-csv" href="'.route('sales.orders.export').'"', $html, $url);
+            // (28/11/2026) Tax invoice and Sales order are separate pages: each has its own CSV link (and the order its import)
+            if (str_contains($url, '/orders')) {
+                $this->assertStringContainsString('data-open="#soImport"', $html, $url);
+                $this->assertStringContainsString('<a class="btn iob iob-csv" href="'.route('sales.orders.export').'"', $html, $url);
+            } else {
+                $this->assertStringContainsString('<a class="btn iob iob-csv" href="'.route('sales.invoices.export').'"', $html, $url);
+            }
         }
         $this->assertStringContainsString('<a class="btn iob iob-pdf" href="'.route('sales.invoices.pdf', $inv).'"', $this->actingAs($this->sales())->get("/sales/invoices/{$inv->id}")->getContent());
     }

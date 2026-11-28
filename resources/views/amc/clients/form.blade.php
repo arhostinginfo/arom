@@ -4,7 +4,9 @@
   $u = auth()->user();
   $canSave = $isNew ? $u->can('amc-client.add') : $u->can('amc-client.edit');
   $v = fn ($f) => old($f, $client->{$f});
-  $lines = old('lines') ?? $client->lines->map(fn ($l) => $l->only(['id', 'location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty']))->all();
+  // (28/11/2026) each entry's Rate: its own, else (saved before the Rate was typed) the Plant master's
+  $lines = old('lines') ?? $client->lines->map(fn ($l) => $l->only(['id', 'location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty'])
+      + ['rate' => $l->rate ?? ($l->amc_plant_id ? $plants->firstWhere('id', $l->amc_plant_id)?->rate : null)])->all();
   if (! $lines) { $lines = [[]]; }
   $contractGardener = $client->activeContract?->gardener;
 @endphp
@@ -75,9 +77,9 @@
         $groups = [];
         foreach ($lines as $i => $l) { $groups[(string) ($l['location_1'] ?? '')][$i] = $l; }
         $nextKey = $lines ? max(array_map('intval', array_keys($lines))) + 1 : 1;
-        // (24/11/2026) Amount = Rate (Plant master) x Plant qty, summed per Location and for the customer
+        // (24/11/2026) Amount = Rate x Plant qty, summed per Location and for the customer; (28/11/2026) the row's typed Rate
         $locTotal = fn ($rows) => array_sum(array_map(function ($l) use ($plants) {
-            $r = ! empty($l['amc_plant_id']) ? $plants->firstWhere('id', (int) $l['amc_plant_id'])?->rate : null;
+            $r = \App\Models\Amc\AmcClientLine::rowRate($l, $plants);
             return $r !== null && preg_match('/^\d+$/', trim((string) ($l['plant_qty'] ?? ''))) ? (float) $r * (int) $l['plant_qty'] : 0;
         }, $rows));
       @endphp
@@ -112,7 +114,7 @@
       <div class="amcinvtotal r"><b>Total amount (₹): <span id="amcInvTotal">{{ \App\Support\Money::indian(array_sum(array_map($locTotal, $groups)), 2) }}</span></b></div>
       @include('partials.ferr', ['name' => 'lines'])
       @if ($canSave)<div><button class="btn add sm" type="button" data-add-loc><svg class="ico"><use href="#i-plus"/></svg>Add Location</button></div>@endif
-      <div class="ruleh"><svg class="ico"><use href="#i-info"/></svg><span>Fields marked * are mandatory. The customer name cannot repeat. Type each Location once (for example "Tower A") and add its entries below it: Location 2 (for example "Floor 5 - Lobby"), a planter and a plant with their quantities. An empty entry is not saved. Planter and Plant come from their AMC masters; the Rate comes from the Plant master and Amount is Rate × Plant qty.</span></div>
+      <div class="ruleh"><svg class="ico"><use href="#i-info"/></svg><span>Fields marked * are mandatory. The customer name cannot repeat. Type each Location once (for example "Tower A") and add its entries below it: Location 2 (for example "Floor 5 - Lobby"), a planter and a plant with their quantities. An empty entry is not saved. Planter and Plant come from their AMC masters. Rate (₹) is filled from the Plant master when a plant is chosen and can be changed; Amount is Rate × Plant qty.</span></div>
       </fieldset>
     </div>
   </div>

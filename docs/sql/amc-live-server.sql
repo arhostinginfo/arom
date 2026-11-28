@@ -9,7 +9,7 @@
 --   1. Take a full backup of the live database.
 --   2. See which AMC steps the live server already has:
 --        SELECT migration, batch FROM migrations WHERE migration LIKE '2026_11_2%' ORDER BY migration;
---   3. Run ONLY the STEP sections below whose migration name is NOT in that result, in order (STEP 1 -> STEP 5).
+--   3. Run ONLY the STEP sections below whose migration name is NOT in that result, in order (STEP 1 -> STEP 6).
 --      Running a step twice fails ("table already exists" / "duplicate column"): skip the steps already there.
 --   4. Each step ends by recording itself in `migrations`, so a later "php artisan migrate" will not run it again.
 --
@@ -168,5 +168,15 @@ alter table `amc_returns` modify `quality` enum('Reusable', 'Needs Treatment', '
 update `amc_return_items` i join `amc_returns` r on r.id = i.amc_return_id set i.quality = r.quality where i.quality is null and r.quality is not null;
 insert into `migrations` (`migration`, `batch`) select '2026_11_23_000002_add_rate_and_row_quality_to_amc', coalesce(max(`batch`), 0) + 1 from `migrations`;
 
--- Check: should list all 5 AMC migrations.
+-- ---------------------------------------------------------------------------------------------------------------------
+-- STEP 6 (added 28/11/2026): 2026_11_28_000001_add_rate_to_amc_lines
+--         Rate (Rs) typed on each entry of the AMC Client Inventory (pre-filled from the Plant master). Existing entries
+--         keep NULL and show the Plant master's rate. Return & Replace rows already have their rate column.
+-- ---------------------------------------------------------------------------------------------------------------------
+alter table `amc_client_lines` add `rate` decimal(12, 2) null after `plant_qty`;
+insert into `migrations` (`migration`, `batch`) select '2026_11_28_000001_add_rate_to_amc_lines', coalesce(max(`batch`), 0) + 1 from `migrations`;
+
+-- Check: should list all 6 AMC migrations (other 2026_11_2x migrations of other modules may show too).
 SELECT migration, batch FROM migrations WHERE migration LIKE '2026_11_2%' ORDER BY migration;
+-- Check STEP 6: one row, rate decimal(12,2), Null YES.
+SHOW COLUMNS FROM `amc_client_lines` LIKE 'rate';

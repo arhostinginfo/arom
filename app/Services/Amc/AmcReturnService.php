@@ -46,7 +46,7 @@ class AmcReturnService
             $r->save();
 
             // A row of an entry takes the entry's planter and plant (only the one whose qty is given); the plant size and the
-            // rate come from the Plant master. A row saved before the entries (no entry) keeps its own planter and plant.
+            // rate come from the Plant master (28/11/2026: the rate is typed, see below). A row saved before the entries (no entry) keeps its own planter and plant.
             $resolved = array_map(function ($row) use ($lines) {
                 $line = isset($row['amc_client_line_id']) ? $lines->get((int) $row['amc_client_line_id']) : null;
                 $pq = $row['planter_qty'] ?? null;
@@ -73,7 +73,10 @@ class AmcReturnService
                     'amc_plant_id' => $row['plant'],
                     'plant_size' => $old ? $old->plant_size : $plant?->size,
                     'plant_qty' => $row['plant'] ? ($row['plant_qty'] ?? null) : null,
-                    'rate' => $old ? $old->rate : $plant?->rate,
+                    // (28/11/2026) the typed Rate; a row posted without one keeps its saved rate, else takes the entry's
+                    // inventory Rate, else the Plant master's
+                    'rate' => ! $row['plant'] ? null : (array_key_exists('rate', $row) ? $row['rate']
+                        : ($old ? $old->rate : ($row['line']?->rate ?? $plant?->rate))),
                     'quality' => $row['quality'] ?? null,
                 ]);
             }

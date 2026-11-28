@@ -67,7 +67,7 @@
               <tbody id="amcLocRows">
               @foreach ($client?->lines ?? [] as $l)
                 @php($sv = ($savedRows ?? collect())->get(\App\Services\Amc\AmcReturnService::keptKey($l->id, $l->amc_plant_id)))
-                <tr @class(["clk", "sel" => in_array((string) $l->id, $added, true)]) data-id="{{ $l->id }}" data-l1="{{ $l->location_1 }}" data-l2="{{ $l->location_2 }}" data-no="{{ $l->line_no }}" data-planter="{{ $l->amc_planter_id }}" data-planter-name="{{ $l->planter?->name }}" data-pqty="{{ $l->planter_qty }}" data-plant="{{ $l->amc_plant_id }}" data-plant-name="{{ $l->plant?->name }}" data-size="{{ $sv ? $sv->plant_size : $l->plant?->size }}" data-rate="{{ $sv ? $sv->rate : $l->plant?->rate }}" data-qty="{{ $l->plant_qty }}" @if ((string) $l->location_1 !== (string) $loc1) hidden @endif>
+                <tr @class(["clk", "sel" => in_array((string) $l->id, $added, true)]) data-id="{{ $l->id }}" data-l1="{{ $l->location_1 }}" data-l2="{{ $l->location_2 }}" data-no="{{ $l->line_no }}" data-planter="{{ $l->amc_planter_id }}" data-planter-name="{{ $l->planter?->name }}" data-pqty="{{ $l->planter_qty }}" data-plant="{{ $l->amc_plant_id }}" data-plant-name="{{ $l->plant?->name }}" data-size="{{ $sv ? $sv->plant_size : $l->plant?->size }}" data-rate="{{ $sv ? $sv->rate : $l->effectiveRate() }}" data-qty="{{ $l->plant_qty }}" @if ((string) $l->location_1 !== (string) $loc1) hidden @endif>
                   <td data-label="Location 2">{{ $l->location_2 }}</td>
                   <td data-label="Planter">{{ $l->planter?->name }}</td>
                   <td data-label="Planter qty" class="r num">{{ $l->planter_qty }}</td>
@@ -87,22 +87,23 @@
           <span class="lbl">Return rows<span class="req">*</span></span>
           <div class="tablecard" style="overflow-x:auto">
             <table class="atable rtable">
-              <thead><tr><th>Location 2</th><th>Planter</th><th>Planter qty</th><th>Plant</th><th>Plant size</th><th>Plant qty</th><th class="r">Rate (₹)</th><th class="r">Amount (₹)</th><th>Quality<span class="req">*</span></th><th><span class="sr">Remove</span></th></tr></thead>
+              <thead><tr><th>Location 2</th><th>Planter</th><th>Planter qty</th><th>Plant</th><th>Plant size</th><th>Plant qty</th><th>Rate (₹)</th><th class="r">Amount (₹)</th><th>Quality<span class="req">*</span></th><th><span class="sr">Remove</span></th></tr></thead>
               <tbody id="amcItemRows" data-next="{{ $items ? max(array_map('intval', array_keys($items))) + 1 : 0 }}">
               @foreach ($items as $n => $it)
                 @include('amc.returns.item-row', ['n' => $n, 'it' => $it, 'entry' => $lineById->get((int) ($it['amc_client_line_id'] ?? 0))])
               @endforeach
               </tbody>
+              {{-- (28/11/2026) with each row's typed Rate, as on the row --}}
               @php($total = collect($items)->sum(function ($it) use ($lineById, $plants) {
                   $e = $lineById->get((int) ($it['amc_client_line_id'] ?? 0));
-                  $rate = ! empty($it['saved']) ? $it['saved_rate'] : ($plants[$e ? $e->amc_plant_id : ($it['amc_plant_id'] ?? 0)] ?? null)?->rate;
-                  return $rate !== null && is_numeric($it['plant_qty'] ?? null) ? (float) $rate * (int) $it['plant_qty'] : 0;
+                  $rate = \App\Models\Amc\AmcReturnItem::rowRate($it, $e, $plants[$e ? $e->amc_plant_id : ($it['amc_plant_id'] ?? 0)] ?? null);
+                  return \App\Models\Amc\AmcReturnItem::rowAmount($rate, $it['plant_qty'] ?? null) ?? 0;
               }))
               <tfoot><tr><td colspan="7" class="r"><b>Total amount</b></td><td class="r num"><b id="amcItemTotal">{{ \App\Support\Money::indian($total, 2) }}</b></td><td colspan="2"></td></tr></tfoot>
             </table>
           </div>
           <p class="hint txt" id="amcItemsEmpty" @if (count($items)) hidden @endif>No rows yet: choose the Location, then click its entries above.</p>
-          <span class="hint txt">Location 2, Planter and Plant come from the AMC Client Inventory, Plant size and Rate from the Plant master; only the planter qty, plant qty (each up to the qty in the inventory) and the quality are entered. Amount = Rate × Plant qty.</span>
+          <span class="hint txt">Location 2, Planter and Plant come from the AMC Client Inventory and Plant size from the Plant master; the planter qty, plant qty (each up to the qty in the inventory), the Rate and the quality are entered. Rate is filled from the entry's Rate in the AMC Client Inventory (else the Plant master's) and can be changed. Amount = Rate × Plant qty.</span>
           @include('partials.ferr', ['name' => 'items'])
         </div>
         <div class="field">

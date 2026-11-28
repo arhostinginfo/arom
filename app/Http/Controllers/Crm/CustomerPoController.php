@@ -345,6 +345,11 @@ class CustomerPoController extends Controller
         $po = new CustomerPo(['received_date' => today(), 'po_date' => today()]);
         $po->received_by = Employee::active()->where('user_id', auth()->id())->value('id');
         $unit = WorkContext::unit()?->id;
+        // (28/11/2026) tester: a quotation that cannot take a PO yet (e.g. Approved, not sent) says why instead of a silent blank form
+        if ($request->filled('quotation') && ($q = Quotation::where('unit_id', $unit)->find((int) $request->query('quotation')))
+            && ! CustomerPoService::canTakePo($q) && ($why = CustomerPoService::whyNoPo($q))) {
+            session()->now('poWhy', $why);
+        }
         if ($request->filled('quotation')
             && ($q = Quotation::where('unit_id', $unit)->find((int) $request->query('quotation')))
             && CustomerPoService::canTakePo($q)) {

@@ -43,6 +43,31 @@ class AmcReturnItem extends Model
         return (int) ($this->plant_qty ?? $this->planter_qty ?? 0);
     }
 
+    /**
+     * (28/11/2026) The Rate box of a row on the page ($it: its values, saved or as posted back): the posted / saved Rate
+     * when the row has one, else the entry's Rate in the AMC Client Inventory, else the plant's in the Plant master.
+     */
+    public static function rowRate(array $it, ?AmcClientLine $entry, ?AmcPlant $plant): ?string
+    {
+        if (array_key_exists('rate', $it)) {
+            return $it['rate'] === null ? null : (string) $it['rate'];
+        }
+        if (! empty($it['saved'])) {
+            return $it['saved_rate'];
+        }
+
+        return $entry?->rate ?? $plant?->rate;
+    }
+
+    /** (28/11/2026) Rate × plant qty of a row on the page; null when either is missing or not a number. */
+    public static function rowAmount(?string $rate, $qty): ?float
+    {
+        $rate = \App\Http\Requests\Amc\AmcClientRequest::amount($rate);
+
+        // (28/11/2026) tester: only a valid rate (at most 2 decimals) gives an amount, as in the browser
+        return $rate !== null && preg_match('/^\d+(\.\d{1,2})?$/', $rate) && is_numeric($qty) ? round((float) $rate * (int) $qty, 2) : null;
+    }
+
     /** (23/11/2026) Rate × plant qty; null without a rate. */
     public function amount(): ?float
     {

@@ -428,16 +428,17 @@ class SalesTest extends TestCase
         $d = $this->setUpSales();
         $sales = $this->sales();
         $page = $this->actingAs($sales)->get('/sales/invoices')->assertOk();
-        $page->assertSee(route('sales.invoices.index'))->assertSee(route('sales.orders.index'))->assertSee('id="soCard"', false)->assertDontSee('id="soCard" open', false);
-        $this->actingAs($sales)->get('/sales/orders')->assertOk()->assertSee('id="soCard"  open', false);
+        // (28/11/2026) separate pages: Tax Invoice shows only the invoice card, Sales Order only the order card, each links to the other
+        $page->assertSee(route('sales.invoices.index'))->assertSee(route('sales.orders.index'))->assertSee('id="invCard"', false)->assertDontSee('id="soCard"', false)->assertDontSee('id="orderForm"', false);
+        $this->actingAs($sales)->get('/sales/orders')->assertOk()->assertSee('id="soCard"', false)->assertSee('id="orderForm"', false)
+            ->assertDontSee('id="invCard"', false)->assertDontSee('id="invoiceForm"', false)->assertSee('<h1>Sales Order</h1>', false);
         $this->actingAs($sales)->get('/app/sales')->assertRedirect();
 
         // an invoice error shows on the invoice card, not on the sales order card
         $this->actingAs($sales)->from('/sales/invoices/create')->post('/sales/invoices', $this->invoicePayload($d['mh'], []))->assertSessionHasErrorsIn('invoice', 'lines');
         $html = $this->actingAs($sales)->get('/sales/invoices/create')->getContent();
-        [$invoiceCard, $orderCard] = explode('id="soCard"', $html, 2);
-        $this->assertStringContainsString('Add at least one item with a quantity.', $invoiceCard);
-        $this->assertStringNotContainsString('Add at least one item with a quantity.', $orderCard);
+        $this->assertStringContainsString('Add at least one item with a quantity.', $html);
+        $this->assertStringNotContainsString('Add at least one item with a quantity.', $this->actingAs($sales)->get('/sales/orders/create')->getContent());
 
         // rights: Purchase has no Sales pages; Accounts cannot see sales orders
         $purchase = $this->user('raj@company.example', 'Purchase');

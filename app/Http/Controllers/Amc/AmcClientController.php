@@ -15,6 +15,7 @@ use App\Models\Amc\AmcPlanter;
 use App\Models\Amc\AmcVertical;
 use App\Services\Amc\AmcClientService;
 use App\Support\Csv;
+use App\Support\Money;
 use App\Support\ListQuery;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -75,10 +76,12 @@ class AmcClientController extends Controller
     /** One row per location line (a client without lines: one row with the header only), in the import layout. */
     public function export(): StreamedResponse
     {
-        $rows = AmcClient::query()->with(['vertical:id,name', 'lines.planter:id,name', 'lines.plant:id,name'])->lazyById(500)
+        // (28/11/2026) with each entry's Rate (its own, else the Plant master's)
+        $rows = AmcClient::query()->with(['vertical:id,name', 'lines.planter:id,name', 'lines.plant:id,name,rate'])->lazyById(500)
             ->flatMap(fn (AmcClient $c) => $c->lines->isEmpty()
-                ? [[$c->name, $c->vertical?->name, '', '', '', '', '', '']]
-                : $c->lines->map(fn (AmcClientLine $l) => [$c->name, $c->vertical?->name, $l->location_1, $l->location_2, $l->planter?->name, $l->planter_qty, $l->plant?->name, $l->plant_qty])->all());
+                ? [[$c->name, $c->vertical?->name, '', '', '', '', '', '', '']]
+                : $c->lines->map(fn (AmcClientLine $l) => [$c->name, $c->vertical?->name, $l->location_1, $l->location_2, $l->planter?->name, $l->planter_qty, $l->plant?->name, $l->plant_qty,
+                    ($rate = $l->effectiveRate()) !== null ? Money::indian($rate, 2) : ''])->all());
 
         return Csv::download('amc-clients-'.now()->format('Y-m-d').'.csv', array_values(AmcClientService::COLUMNS), $rows);
     }
@@ -86,9 +89,9 @@ class AmcClientController extends Controller
     public function template(): StreamedResponse
     {
         return Csv::download('amc-client-import-template.csv', array_values(AmcClientService::COLUMNS), [
-            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10'],
-            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Rose', '20'],
-            ['Rich Next', 'AMC', 'ASTP', '', '', '', 'Rose', '10'],
+            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10', '120.50'],
+            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Rose', '20', ''],
+            ['Rich Next', 'AMC', 'ASTP', '', '', '', 'Rose', '10', ''],
         ]);
     }
 
@@ -129,7 +132,7 @@ class AmcClientController extends Controller
                 'id' => $l->id, 'line_no' => $l->line_no, 'label' => $l->locationLabel(), 'location_1' => $l->location_1, 'location_2' => $l->location_2,
                 'planter' => $l->planter?->name, 'planter_id' => $l->amc_planter_id, 'planter_qty' => $l->planter_qty, 'plant' => $l->plant?->label(), 'plant_id' => $l->amc_plant_id, 'plant_qty' => $l->plant_qty,
                 // (23/11/2026) for the Return & Replace row: the plant's name, size and rate from the Plant master
-                'plant_name' => $l->plant?->name, 'plant_size' => $sv($l) ? $sv($l)->plant_size : $l->plant?->size, 'plant_rate' => $sv($l) ? $sv($l)->rate : $l->plant?->rate,
+                'plant_name' => $l->plant?->name, 'plant_size' => $sv($l) ? $sv($l)->plant_size : $l->plant?->size, 'plant_rate' => $sv($l) ? $sv($l)->rate : $l->effectiveRate(), // (28/11/2026) the entry's own Rate, else the Plant master's
                 'replaced' => $done[$l->id] ?? $none,
             ])->values(),
             // (23/11/2026) returns made for a Location without picking an entry, per Location

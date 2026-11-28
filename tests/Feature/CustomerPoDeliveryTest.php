@@ -75,6 +75,35 @@ class CustomerPoDeliveryTest extends TestCase
         return $this->actingAs($this->admin())->put(route('crm.customer-pos.update', $po), $this->payload($po->quotation_id, $po->po_no, $over));
     }
 
+    /** (28/11/2026) Tester report: Plant deployment Upload and Download beside "PO list" on the PO page; a clearer message for an approved quotation not sent yet. */
+    public function test_po_page_header_plant_deployment_and_not_sent_message(): void
+    {
+        Storage::fake(\App\Services\DocumentService::diskName());
+        $po = $this->po('KP/PO/9', 'Hill View');
+        $store = route('crm.documents.store', ['type' => 'customer_po', 'id' => $po->id]);
+        $html = $this->actingAs($this->admin())->get(route('crm.customer-pos.show', $po))->assertOk()->getContent();
+        $this->assertStringContainsString('data-deploy="'.$store.'"', $html);
+        $this->assertStringContainsString('id="deployLayer"', $html);
+        $this->assertStringNotContainsString('Download plant deployment', $html);
+
+        $this->actingAs($this->admin())->from(route('crm.customer-pos.show', $po))->post($store, ['category' => 'Plant deployment details', 'file' => UploadedFile::fake()->create('one.pdf', 20, 'application/pdf')])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin())->from(route('crm.customer-pos.show', $po))->post($store, ['category' => 'Plant deployment details', 'file' => UploadedFile::fake()->create('two.xlsx', 20)])->assertSessionHasNoErrors();
+        $last = Document::where('original_name', 'two.xlsx')->sole();
+        $this->actingAs($this->admin())->get(route('crm.customer-pos.show', $po))->assertSee(route('crm.documents.download', $last))->assertSee('Download plant deployment (latest of 2)');
+        $this->assertStringNotContainsString('data-deploy=', $this->actingAs($this->admin())->get(route('crm.customer-pos.create'))->getContent());
+
+        // an Approved quotation that is not sent yet: say to mark it as sent
+        $e = $this->crmEnquiry(['party_id' => $po->quotation->enquiry->party_id, 'prospect_id' => '']);
+        $this->actingAs($this->admin())->post(route('crm.quotations.store'), $this->newQuotationPayload(['enquiry_id' => $e->id]))->assertSessionHasNoErrors();
+        $q = Quotation::latest('id')->firstOrFail();
+        $this->actingAs($this->admin())->post(route('crm.quotations.submit', $q));
+        $this->actingAs($this->admin())->post(route('crm.customer-pos.store'), $this->payload($q->id, 'KP/PO/10'))
+            ->assertSessionHasErrors(['quotation_id' => $q->fresh()->activityLabel().' is Approved but not sent yet. Open the quotation and click Mark as sent, then enter the PO.']);
+        // opened from the quotation (?quotation=): the page says why instead of a silent blank form
+        $this->actingAs($this->admin())->get(route('crm.customer-pos.create', ['quotation' => $q->id]))->assertOk()
+            ->assertSee($q->fresh()->activityLabel().' is Approved but not sent yet. Open the quotation and click Mark as sent, then enter the PO.');
+    }
+
     public function test_plant_deployment_details_upload_from_the_po_list(): void
     {
         Storage::fake(\App\Services\DocumentService::diskName());

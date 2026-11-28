@@ -2,18 +2,18 @@
   $isNew = ! $prospect->exists;
   $u = auth()->user();
   $canSave = $isNew ? $u->can('prospect.add') : $u->can('prospect.edit');
-  $title = $isNew ? 'Prospect' : $prospect->name;
+  $title = $isNew ? 'Prospects/Leads' : $prospect->name;
   $options = $entries->map(fn ($e) => ['id' => $e->id, 'url' => route('crm.prospects.show', ['prospect' => $e, 'q' => $q ?: null]), 'label' => $e->name.' · '.$e->phone_1, 'on' => $prospect->exists && $e->id === $prospect->id])->all();
   $buttons = array_values(array_filter([
     $u->can('prospect.add') ? ['open' => '#importLayer', 'icon' => 'upload', 'label' => 'Import', 'kind' => 'import'] : null,
     ['href' => route('crm.prospects.export'), 'icon' => 'download', 'label' => 'Download CSV', 'kind' => 'csv'],
   ]));
 @endphp
-@extends('layouts.app', ['title' => $title, 'crumbs' => [['CRM', route('crm.quotations.index')], ['Prospect', null]]])
+@extends('layouts.app', ['title' => $title, 'crumbs' => [['CRM', route('crm.quotations.index')], ['Prospects/Leads', null]]])
 
 @section('content')
 <div class="pagehd">
-  <h1>Prospect</h1>
+  <h1>Prospects/Leads</h1>
   <span class="badge b-neu">{{ $total }} {{ \Illuminate\Support\Str::plural('prospect', $total) }}</span>
   <span class="sp"></span>
  

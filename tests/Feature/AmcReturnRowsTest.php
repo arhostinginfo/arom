@@ -38,23 +38,25 @@ class AmcReturnRowsTest extends TestCase
         $m['rose']->update(['rate' => '120.50']);
         $head = ['amc_client_id' => $c->id, 'location_1' => 'Tower A', 'request_date' => '20/11/2026'];
 
-        // the page: the row template shows the planter, plant, size and rate as text; only the qtys and quality are fields
+        // the page: the row template shows the planter, plant and size as text; the qtys, rate (28/11/2026) and quality are fields
         $html = $this->actingAs($admin)->get(route('amc.returns.create'))->assertOk()->getContent();
         $tpl = substr($html, strpos($html, 'id="amcItemTpl"'));
         $tpl = substr($tpl, 0, strpos($tpl, '</template>'));
         foreach (['name="items[__N__][amc_client_line_id]"', 'name="items[__N__][planter_qty]"', 'name="items[__N__][plant_qty]"', 'name="items[__N__][quality]"',
-            '<span data-f="planter">', '<span data-f="plant">', '<span data-f="size">', '<span data-f="rate">', '<span data-f="amount">'] as $want) {
+            'name="items[__N__][rate]"', 'inputmode="decimal" maxlength="15" aria-label="Rate (₹)"',
+            '<span data-f="planter">', '<span data-f="plant">', '<span data-f="size">', '<span data-f="amount">'] as $want) {
             $this->assertStringContainsString($want, $tpl, $want);
         }
-        foreach (['[amc_planter_id]', '[amc_plant_id]', '[rate]', '<select class="inp" name="items[__N__][amc'] as $no) {
+        foreach (['[amc_planter_id]', '[amc_plant_id]', '<select class="inp" name="items[__N__][amc'] as $no) {
             $this->assertStringNotContainsString($no, $tpl, $no);
         }
         $info = $this->actingAs($admin)->getJson(route('amc.clients.info', $c))->json('lines.0');
         $this->assertSame([$m['ceramic']->id, 'Rose', '5 ft', '120.50'], [$info['planter_id'], $info['plant_name'], $info['plant_size'], $info['plant_rate']]);
 
-        // posted planter / plant / rate / size are ignored: they come from the entry and the Plant master
+        // posted planter / plant / size are ignored: they come from the entry and the Plant master; a row posted without a
+        // rate (28/11/2026: typed now) takes the Plant master's
         $this->actingAs($admin)->post(route('amc.returns.store'), $head + ['items' => [
-            3 => ['amc_client_line_id' => $l[0]->id, 'amc_planter_id' => $m['money']->id, 'planter_qty' => '2', 'amc_plant_id' => $m['money']->id, 'plant_qty' => '3', 'rate' => '9', 'quality' => 'Reusable'],
+            3 => ['amc_client_line_id' => $l[0]->id, 'amc_planter_id' => $m['money']->id, 'planter_qty' => '2', 'amc_plant_id' => $m['money']->id, 'plant_qty' => '3', 'quality' => 'Reusable'],
             7 => ['amc_client_line_id' => $l[1]->id, 'plant_qty' => '1', 'plant_size' => 'typed 99 ft', 'location_2' => 'typed', 'quality' => 'Dead'],
         ]])->assertSessionHasNoErrors();
         $r = AmcReturn::firstOrFail();
@@ -237,7 +239,7 @@ class AmcReturnRowsTest extends TestCase
 
         $m['rose']->update(['rate' => '150', 'size' => '6 ft']);
         $html = $this->actingAs($admin)->get(route('amc.returns.edit', $r))->getContent();
-        $this->assertStringContainsString('<span data-f="rate">100.00</span>', $html);
+        $this->assertStringContainsString('name="items[0][rate]" value="100.00"', $html);
         $this->assertStringContainsString('<span data-f="size">5 ft</span>', $html);
         $this->assertStringContainsString('<b id="amcItemTotal">200.00</b>', $html);
 

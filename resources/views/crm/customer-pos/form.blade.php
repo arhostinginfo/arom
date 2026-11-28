@@ -72,6 +72,19 @@
   <h1>PO / Agreement received</h1>
   <span class="sp"></span>
   <a class="btn gh sm" href="{{ route('crm.customer-pos.list') }}"><svg class="ico"><use href="#i-list"/></svg>PO list</a>
+  {{-- (28/11/2026) tester: Plant deployment details Upload and Download beside PO list (the latest file; all are in the documents box) --}}
+  @if ($po->exists)
+    @php
+      $deployDocs = $po->documents()->where('category', \App\Http\Controllers\Crm\CustomerPoController::DEPLOY);
+      $deployLast = (clone $deployDocs)->latest('id')->first();
+    @endphp
+    @if ($deployLast)
+      <a class="btn gh sm" href="{{ route('crm.documents.download', $deployLast) }}" title="{{ $deployLast->original_name }}"><svg class="ico"><use href="#i-download"/></svg>Download plant deployment{{ ($deployN = $deployDocs->count()) > 1 ? ' (latest of '.$deployN.')' : '' }}</a>
+    @endif
+    @if ($u->can('customer-po.edit') && $docs['changeable'])
+      <button class="btn gh sm" type="button" data-deploy="{{ route('crm.documents.store', ['type' => 'customer_po', 'id' => $po->id]) }}" data-po="{{ $po->po_no }}"><svg class="ico"><use href="#i-upload"/></svg>Upload plant deployment</button>
+    @endif
+  @endif
   {{-- Create Sales Order (02/11/2026): a Draft order in Sales from this PO; once made, it opens from here. --}}
   @if ($poSo && $canSeeSo)
     <a class="btn sec sm" href="{{ route('sales.orders.show', $poSo) }}"><svg class="ico"><use href="#i-file"/></svg>Open sales order</a>
@@ -98,6 +111,9 @@
 
 @if ($errors->any() && ! $errors->hasAny(['delete', 'sales_order']))
   <div class="alert err" role="alert"><svg class="ico"><use href="#i-alert"/></svg><div><b>Check the fields marked in red.</b><ul>@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div></div>
+@endif
+@if (session('poWhy') && ! $po->exists)
+  <div class="alert info" role="status"><svg class="ico"><use href="#i-info"/></svg><span>{{ session('poWhy') }}</span></div>
 @endif
 @if (! $canSave && ($po->exists || ! $u->can('customer-po.add')))
   <div class="alert info"><svg class="ico"><use href="#i-lock"/></svg><span>{{ $po->exists ? 'You can view this PO. Your role cannot change POs.' : 'There are no POs yet, and your role cannot add them.' }}</span></div>
@@ -360,6 +376,9 @@
 </template>
 
 @include('crm.partials.history', ['history' => $history])
+@if ($po->exists && $u->can('customer-po.edit') && $docs['changeable'])
+@include('crm.customer-pos.deploy-upload')
+@endif
 @endsection
 
 @push('scripts')

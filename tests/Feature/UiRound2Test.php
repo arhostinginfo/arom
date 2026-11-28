@@ -68,7 +68,7 @@ class UiRound2Test extends TestCase
     {
         $html = $this->actingAs($this->admin())->get('/crm/enquiries/create')->assertOk()->getContent();
         // PO / Agreement is back in CRM as step 6 (01/11/2026), and also has its own PO menu.
-        $steps = ['>1 Enquiry / Lead<', '>2 Site visit<', '>3 ', '>4 Approval<', '>5 Quotation sent<', '>6 PO / Agreement<', '>Prospect<', '>Contacts<'];
+        $steps = ['>1 Enquiry / Lead<', '>2 Site visit<', '>3 ', '>4 Approval<', '>5 Quotation sent<', '>6 PO / Agreement<', '>Prospects/Leads<', '>Contacts<'];
         $at = array_map(fn ($s) => strpos($html, $s), $steps);
         $this->assertNotContains(false, $at);
         $sorted = $at;

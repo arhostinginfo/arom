@@ -139,9 +139,9 @@ class AmcClientTest extends TestCase
         $csv = $res->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $csv);
         $rows = array_map('str_getcsv', array_filter(explode("\n", substr($csv, 3))));
-        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty'], $rows[0]);
-        $this->assertSame(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10'], $rows[1]);
-        $this->assertSame(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6', '', '', 'Rose', '20'], $rows[2]);
+        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty', 'Rate'], $rows[0]);
+        $this->assertSame(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10', ''], $rows[1]);
+        $this->assertSame(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6', '', '', 'Rose', '20', ''], $rows[2]);
 
         $tpl = $this->actingAs($admin)->get(route('amc.clients.template'))->assertOk()->streamedContent();
         $this->assertStringContainsString('"Rich Next",AMC,ASTP', $tpl);
