@@ -492,6 +492,154 @@ class AmcEndToEndTest extends TestCase
         $this->assertSame(0, AmcFile::where('amc_contract_id', $swNow->id)->count());
     }
 
+    /**
+     * (29/11/2026) Tester round: the two entries again, with the Rate changes of 28/11/2026. Plant master Rate; AMC Client
+     * Inventory with an editable Rate pre-filled from the Plant master (entry 1 typed, entry 2 left to the master); Amount
+     * and Location / customer totals; CSV Rate column; AMC Tracker contract and AMC Report; Return & Replace rows with a
+     * Rate (default from the entry, or typed) and Amount; return history; Return & Replace list and CSV.
+     */
+    public function test_two_entries_with_inventory_rate_and_return_rate_and_amount(): void
+    {
+        $admin = $this->admin();
+        $m = $this->mastersOverHttp($admin);
+        $om = $this->employeeOverHttp($admin, 'Anil Manager', 'Operation Manager');
+        $g1 = $this->employeeOverHttp($admin, 'Gopal Gardener', 'Gardener');
+        $g2 = $this->employeeOverHttp($admin, 'Suresh Gardener', 'Gardener');
+
+        // ---- Plant master: Rate typed as an amount, at most 2 decimals
+        $this->actingAs($admin)->post(route('amc.masters.plants.store'), ['name' => 'Areca Palm', 'size' => '4 ft', 'rate' => '450', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('amc.masters.plants.store'), ['name' => 'Snake Plant', 'size' => '2 ft', 'rate' => '₹1,234.5', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('amc.masters.plants.store'), ['name' => 'Bad Rate', 'size' => '1 ft', 'rate' => '12.345', 'is_active' => 1])->assertSessionHasErrors('rate');
+        $areca = AmcPlant::where('name', 'Areca Palm')->firstOrFail();
+        $snake = AmcPlant::where('name', 'Snake Plant')->firstOrFail();
+        $this->assertSame(['450.00', '1234.50'], [$areca->rate, $snake->rate]);
+        $this->assertNull(AmcPlant::where('name', 'Bad Rate')->first());
+
+        // ---- AMC Client Inventory: the new-entry template carries the Plant master's rate for the Rate box
+        $html = $this->actingAs($admin)->get(route('amc.clients.create'))->assertOk()->getContent();
+        $tpl = substr($html, strpos($html, 'id="amcRowTpl"'));
+        $tpl = substr($tpl, 0, strpos($tpl, '</template>'));
+        $this->assertStringContainsString('data-rate="450.00"', $tpl);
+        $this->assertStringContainsString('data-rate="1234.50"', $tpl);
+        $this->assertStringContainsString('name="lines[__i__][rate]"', $tpl);
+        $this->assertMatchesRegularExpression('#<button class="btn add" type="submit"><svg class="ico"><use href="\#i-plus"/></svg>Submit</button>#', $html);
+
+        // entry 1: Smart Work (AMC + Rental), 2 entries at Tower A: Areca at the master's rate (as the page pre-fills it), Snake Plant at a typed 1,100
+        $this->actingAs($admin)->post(route('amc.clients.store'), ['name' => 'Smart Work', 'amc_vertical_id' => $m['rental'], 'lines' => [
+            ['location_1' => 'Tower A', 'location_2' => 'Floor 5 - Lobby', 'amc_planter_id' => $m['ceramic'], 'planter_qty' => '10', 'amc_plant_id' => $areca->id, 'plant_qty' => '10', 'rate' => '450.00'],
+            ['location_1' => 'Tower A', 'location_2' => 'Floor 6 - Cafeteria', 'amc_plant_id' => $snake->id, 'plant_qty' => '20', 'rate' => '1,100'],
+        ]])->assertSessionHasNoErrors();
+        // entry 2: Rich Next (AMC), 1 entry at ASTP, the Rate box emptied: the Plant master's rate is used
+        $this->actingAs($admin)->post(route('amc.clients.store'), ['name' => 'Rich Next', 'amc_vertical_id' => $m['amc'], 'lines' => [
+            ['location_1' => 'ASTP', 'location_2' => 'Reception', 'amc_plant_id' => $areca->id, 'plant_qty' => '8', 'rate' => ''],
+        ]])->assertSessionHasNoErrors();
+        // a bad rate is refused on its row
+        $this->actingAs($admin)->post(route('amc.clients.store'), ['name' => 'Green Tower', 'amc_vertical_id' => $m['amc'], 'lines' => [
+            ['location_1' => 'X', 'amc_plant_id' => $areca->id, 'plant_qty' => '1', 'rate' => '-5'],
+        ]])->assertSessionHasErrors(['lines.0.rate' => 'The rate cannot be below 0.']);
+        // (the browser is sent back to the form, which shows the message and uses up the flashed entries)
+        $this->actingAs($admin)->get(route('amc.clients.create'))->assertOk()->assertSee('The rate cannot be below 0.');
+        $sw = AmcClient::where('name', 'Smart Work')->firstOrFail();
+        $rn = AmcClient::where('name', 'Rich Next')->firstOrFail();
+        $this->assertSame(2, AmcClient::count());
+        [$s1, $s2] = $sw->lines()->orderBy('line_no')->get()->all();
+        $r1 = $rn->lines()->sole();
+        $this->assertSame([['450.00', 4500.0], ['1100.00', 22000.0], [null, 3600.0]], [[$s1->rate, $s1->amount()], [$s2->rate, $s2->amount()], [$r1->rate, $r1->amount()]]);
+
+        $page = $this->actingAs($admin)->get(route('amc.clients.edit', $sw))->assertOk()->getContent();
+        $this->assertStringContainsString('name="lines[0][rate]" value="450.00"', $page);
+        $this->assertStringContainsString('name="lines[1][rate]" value="1100.00"', $page);
+        $this->assertStringContainsString('<span data-inv-amount>22,000.00</span>', $page);
+        $this->assertStringContainsString('<b data-inv-loctotal>26,500.00</b>', $page);
+        $this->assertStringContainsString('<span id="amcInvTotal">26,500.00</span>', $page);
+        $this->assertStringContainsString('<span id="amcInvTotal">3,600.00</span>', $this->actingAs($admin)->get(route('amc.clients.edit', $rn))->getContent());
+
+        // the Plant master's rate changes: the typed rates stay, Rich Next's entry (no rate of its own) follows
+        $this->actingAs($admin)->put(route('amc.masters.plants.update', $areca), ['name' => 'Areca Palm', 'size' => '4 ft', 'rate' => '500', 'is_active' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(['450.00', '500.00'], [$s1->fresh()->effectiveRate(), $r1->fresh()->effectiveRate()]);
+        $csv = $this->csvRows($this->actingAs($admin)->get(route('amc.clients.export'))->assertOk()->streamedContent());
+        $this->assertSame('Rate', $csv[0][8]);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Areca Palm', '10', '450.00'], $csv);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Snake Plant', '20', '1,100.00'], $csv);
+        $this->assertContains(['Rich Next', 'AMC', 'ASTP', 'Reception', '', '', 'Areca Palm', '8', '500.00'], $csv);
+
+        // ---- AMC Tracker: a contract for each, then the AMC Report
+        $base = ['amc_type_id' => $m['indoor'], 'start_date' => '01/04/2026', 'end_date' => '31/03/2027', 'billing_cycle' => 'Monthly', 'visit_plan' => 'Weekly',
+            'operation_manager_id' => $om->id, 'status' => 'Active'];
+        $this->actingAs($admin)->post(route('amc.contract.store'), $base + ['amc_client_id' => $sw->id, 'amount' => '24,000', 'gardener_id' => $g1->id])->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post(route('amc.contract.store'), ['amc_client_id' => $rn->id, 'amount' => '6000', 'gardener_id' => $g2->id, 'end_date' => '10/12/2026'] + $base)->assertSessionHasNoErrors();
+        [$c1, $c2] = AmcContract::orderBy('id')->get()->all();
+        $report = $this->actingAs($admin)->get(route('reports.amc.report'))->assertOk()->getContent();
+        $this->assertStringContainsString($c1->number(), $report);
+        $this->assertStringContainsString($c2->number(), $report);
+        $this->assertMatchesRegularExpression('/<tr class="clk c-green"[^>]*amc\/contract\/'.$c1->id.'\'/', $report);
+        $this->assertMatchesRegularExpression('/<tr class="clk c-red"[^>]*amc\/contract\/'.$c2->id.'\'/', $report);
+
+        // ---- Return & Replace: the entries offer their rate (own, else the Plant master's)
+        $info = $this->actingAs($admin)->getJson(route('amc.clients.info', $sw))->json('lines');
+        $this->assertSame(['450.00', '1100.00'], array_column($info, 'plant_rate'));
+        $this->assertSame('500.00', $this->actingAs($admin)->getJson(route('amc.clients.info', $rn))->json('lines.0.plant_rate'));
+        $rf = $this->actingAs($admin)->get(route('amc.returns.create'))->assertOk()->getContent();
+        $tpl = substr($rf, strpos($rf, 'id="amcItemTpl"'));
+        $this->assertStringContainsString('name="items[__N__][rate]"', substr($tpl, 0, strpos($tpl, '</template>')));
+        $this->assertMatchesRegularExpression('#<button class="btn add" type="submit"><svg class="ico"><use href="\#i-plus"/></svg>Submit</button>#', $rf);
+
+        $head = fn (AmcClient $c, string $loc, AmcEmployee $g) => ['amc_client_id' => $c->id, 'location_1' => $loc, 'request_date' => '20/11/2026', 'replace_date' => '21/11/2026',
+            'reported_by_id' => $om->id, 'amc_type_id' => $m['indoor'], 'gardener_id' => $g->id, 'return_remark' => 'Yellow leaves'];
+        // more than the entry's qty: refused on the row
+        $this->actingAs($admin)->post(route('amc.returns.store'), $head($sw, 'Tower A', $g1) + ['items' => [
+            ['amc_client_line_id' => $s1->id, 'plant_qty' => '11', 'rate' => '450.00', 'quality' => 'Dead'],
+        ]])->assertSessionHasErrors('items.0.plant_qty');
+        $this->assertSame(0, AmcReturn::count());
+        $this->actingAs($admin)->get(route('amc.returns.create'))->assertOk();
+        // entry 1: 2 Areca at the entry's rate (box left as pre-filled) + 3 Snake Plant at a typed 1,050.50
+        $this->actingAs($admin)->post(route('amc.returns.store'), $head($sw, 'Tower A', $g1) + ['items' => [
+            ['amc_client_line_id' => $s1->id, 'plant_qty' => '2', 'rate' => '450.00', 'quality' => 'Dead'],
+            ['amc_client_line_id' => $s2->id, 'plant_qty' => '3', 'rate' => '1,050.5', 'quality' => 'Needs Treatment'],
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+        // entry 2: 1 Areca, rate box as pre-filled (the Plant master's 500)
+        $this->actingAs($admin)->post(route('amc.returns.store'), $head($rn, 'ASTP', $g2) + ['replace_date' => '', 'items' => [
+            ['amc_client_line_id' => $r1->id, 'plant_qty' => '1', 'rate' => '500.00', 'quality' => 'Reusable'],
+        ]])->assertSessionHasNoErrors();
+        [$ret1, $ret2] = AmcReturn::orderBy('id')->get()->all();
+        $this->assertSame([['Areca Palm', '4 ft', 2, '450.00', 900.0, 'Dead'], ['Snake Plant', '2 ft', 3, '1050.50', 3151.5, 'Needs Treatment']],
+            $ret1->items->map(fn ($i) => [$i->plant->name, $i->plant_size, $i->plant_qty, $i->rate, $i->amount(), $i->quality])->all());
+        $this->assertSame([['500.00', 500.0, 'Reusable']], $ret2->items->map(fn ($i) => [$i->rate, $i->amount(), $i->quality])->all());
+        $this->assertSame(['1100.00', '450.00'], [$s2->fresh()->rate, $s1->fresh()->rate], 'the inventory rate is not changed by the return');
+
+        $edit = $this->actingAs($admin)->get(route('amc.returns.edit', $ret1))->assertOk()->getContent();
+        $this->assertStringContainsString('name="items[1][rate]" value="1050.50"', $edit);
+        $this->assertStringContainsString('<span data-f="amount">3,151.50</span>', $edit);
+        $this->assertStringContainsString('<b id="amcItemTotal">4,051.50</b>', $edit);
+        // the rate changed on edit is saved
+        $this->actingAs($admin)->put(route('amc.returns.update', $ret1), $head($sw, 'Tower A', $g1) + ['items' => [
+            ['amc_client_line_id' => $s1->id, 'plant_qty' => '2', 'rate' => '475', 'quality' => 'Dead'],
+            ['amc_client_line_id' => $s2->id, 'plant_qty' => '3', 'rate' => '1050.50', 'quality' => 'Needs Treatment'],
+        ]])->assertSessionHasNoErrors();
+        $this->assertSame([950.0, 3151.5], $ret1->fresh()->items->map(fn ($i) => $i->amount())->all());
+
+        // return history: rate and amount per return
+        $hist = $this->actingAs($admin)->get(route('amc.returns.history', $sw))->assertOk()->getContent();
+        $this->assertStringContainsString('<td data-label="Rate (₹)" class="r num">475.00</td>', $hist);
+        $this->assertStringContainsString('<td data-label="Amount (₹)" class="r num">3,151.50</td>', $hist);
+        $this->assertStringContainsString($ret1->number(), $hist);
+        $this->actingAs($admin)->get(route('amc.returns.history', $rn))->assertOk()->assertSee($ret2->number())->assertSee('500.00');
+
+        // list and CSV
+        $this->actingAs($admin)->get(route('amc.returns.index'))->assertOk()->assertSee($ret1->number())->assertSee($ret2->number());
+        $rcsv = $this->csvRows($this->actingAs($admin)->get(route('amc.returns.export'))->assertOk()->streamedContent());
+        $this->assertCount(4, $rcsv);
+        $this->assertSame(['Rate', 'Amount'], array_slice($rcsv[0], 13, 2));
+        $byRow = collect(array_slice($rcsv, 1))->map(fn ($r) => [$r[0], $r[1], $r[10], $r[12], $r[13], $r[14], $r[17]])->all();
+        $this->assertContains([$ret1->number(), 'Smart Work', 'Areca Palm', '2', '475.00', '950.00', 'Dead'], $byRow);
+        $this->assertContains([$ret1->number(), 'Smart Work', 'Snake Plant', '3', '1,050.50', '3,151.50', 'Needs Treatment'], $byRow);
+        $this->assertContains([$ret2->number(), 'Rich Next', 'Areca Palm', '1', '500.00', '500.00', 'Reusable'], $byRow);
+
+        // dashboard opens with both clients counted
+        $this->actingAs($admin)->get(route('amc.dashboard'))->assertOk();
+        $this->assertSame(2, app(AmcDashboard::class)->figures(FinancialYear::forDate(now()))['activeClients']);
+    }
+
     public function test_client_import_template_good_file_and_file_with_an_error(): void
     {
         $admin = $this->admin();
