@@ -7,7 +7,19 @@ use Illuminate\Database\Eloquent\Model;
 // Company master (D21, S6): one row, printed on tax invoices. Its GSTIN state decides CGST + SGST or IGST.
 class Company extends Model
 {
-    protected $fillable = ['name', 'gstin', 'pan', 'address', 'phone', 'email'];
+    protected $fillable = ['name', 'gstin', 'pan', 'address', 'phone', 'email', 'bill_from_name', 'bill_from_address', 'bill_from_gstin'];
+
+    /**
+     * The seller printed in the tax invoice PDF's "Bill from" box (29/11/2026): its own name, address and GSTIN from
+     * Admin > Masters > Company, each falling back to the company's when blank. The state is read from the GSTIN.
+     */
+    public function billFrom(): array
+    {
+        $gstin = $this->bill_from_gstin ?: $this->gstin;
+
+        return ['name' => $this->bill_from_name ?: $this->name, 'address' => $this->bill_from_address ?: $this->address, 'gstin' => $gstin,
+            'state' => \App\Support\Gst::stateLabel($gstin ? substr($gstin, 0, 2) : null)];
+    }
 
     /** The one company row (an unsaved blank one until Admin fills it in). */
     public static function current(): self

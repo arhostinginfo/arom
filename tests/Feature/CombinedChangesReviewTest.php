@@ -306,7 +306,8 @@ class CombinedChangesReviewTest extends TestCase
 
     public function test_pdf_header_on_every_page_and_totals_at_the_bottom_of_the_last_page_only(): void
     {
-        // a long company address and a JPG logo: the header must still fit above the body (192pt top margin)
+        // a long company address and a JPG logo: the header must still fit above the body (the top margin is worked out
+        // from what the header prints)
         $this->company(['address' => str_repeat('Survey 12/3, Industrial Estate Road, ', 6)."\nChakan, Pune 410501"]);
         Storage::disk('local')->put('company/logo.jpg', $this->logo('JPG'));
         Company::query()->update(['logo_path' => 'company/logo.jpg']);
@@ -327,15 +328,18 @@ class CombinedChangesReviewTest extends TestCase
         $n = $p['count'];
         $this->assertGreaterThanOrEqual(3, $n);
         $all = range(1, $n);
-        // header: every page (company, title, invoice no and date, place of supply)
-        $this->assertSame($all, $this->on($p, 'Survey 12/3'));
-        $this->assertSame($all, $this->on($p, 'Nursery Components Pvt Ltd'));
+        // header: every page (title, invoice no and date, place of supply); the seller is in the Bill from box of page 1
+        // and the signatory of the last page (29/11/2026)
+        $this->assertSame([1], $this->on($p, 'Survey 12/3'));
+        $this->assertSame([1, $n], $this->on($p, 'Nursery Components Pvt Ltd'));
         $this->assertSame($all, $p['texts']->filter(fn ($x) => $x['text'] === 'TAX INVOICE')->pluck('page')->unique()->values()->all());
         $this->assertSame($all, $this->on($p, 'Place of supply'));
         $this->assertSame($all, $this->on($p, 'Original for recipient'));
         $this->assertSame($all, $this->on($p, $inv->invoice_no));
         // the item table head repeats; parties and transport only on page 1
-        $this->assertSame($all, $this->on($p, 'Qty'));
+        // (29/11/2026: rows are two lines, description and part no, so the totals can take a page of their own)
+        $this->assertSame($this->on($p, 'BRK-22'), $this->on($p, 'Qty'));
+        $this->assertGreaterThanOrEqual($n - 1, count($this->on($p, 'BRK-22')));
         $this->assertSame([1], $this->on($p, 'Bill to'));
         $this->assertSame([1], $this->on($p, 'Sai Logistics'));
         // totals, GST, words and signatory: once, on the last page
@@ -367,7 +371,7 @@ class CombinedChangesReviewTest extends TestCase
         $this->assertStringStartsWith('Nursery Components Pvt Ltd · Survey 12/3', $drawn[1]['text']);
         // the header ends above the body (the @page top margin); the body and the footer line stay apart (A4 842pt less
         // the bottom margin)
-        preg_match('/@page\{margin:(\d+)pt 28pt (\d+)pt/', file_get_contents(resource_path('views/pdf/sales-invoice.blade.php')), $mg);
+        preg_match('/@page\{margin:(\d+)pt 28pt (\d+)pt/', view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => $logo])->render(), $mg);
         [$top, $bottom] = [(float) $mg[1], 842 - (float) $mg[2]];
         $header = $p['texts']->filter(fn ($x) => $x['y'] < $top);
         $this->assertNotEmpty($header);
@@ -379,6 +383,58 @@ class CombinedChangesReviewTest extends TestCase
         // the real download has the same number of pages
         $pdf = $this->actingAs($this->sales())->get("/sales/invoices/{$inv->id}/pdf")->assertOk()->getContent();
         $this->assertSame($n, preg_match_all('#/Type\s*/Page[^s]#', $pdf));
+    }
+
+    public function test_pdf_layout_of_29_11_title_centred_bill_from_and_bill_to_part_no_under_description(): void
+    {
+        // client, 29/11/2026: title box in the centre; the seller in a Bill from box (not the header) next to Bill to, no
+        // Ship to; no gap above them; CGST / SGST amounts not on each row (rates only); the part no under the description
+        $this->company(['address' => null, 'phone' => null, 'email' => null]);
+        $party = $this->customer();
+        $a = $this->part($party, 'BRK-2210', 42.5, 'GST 18%', '8708');
+        $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($party, [['item_id' => $a->id, 'quantity' => '10', 'rate' => '']]))->assertSessionHasNoErrors();
+        $inv = SalesInvoice::latest('id')->firstOrFail()->load(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']);
+        $render = fn () => view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => null])->render();
+        $html = $render();
+        $header = substr($html, strpos($html, 'id="pdf-header"'), strpos($html, 'id="pdf-items"') - strpos($html, 'id="pdf-header"'));
+        $this->assertMatchesRegularExpression('#<td style="width:194pt"></td>\s*<td style="width:150pt">\s*<div class="ttl">#', $html);
+        $this->assertMatchesRegularExpression('#<span class="h">Bill from</span>\s*<b>Nursery Components Pvt Ltd</b>\s*<br><b>GSTIN</b> 27AAACN1234F1Z5\s*<br><b>State</b> Maharashtra \(27\)#', $html);
+        $this->assertMatchesRegularExpression('#<span class="h">Bill to \(recipient\)</span>\s*<b>Apex Auto Components</b>\s*<br>Gat 12, Chakan<br />\s*Pune\s*<br><b>GSTIN</b> 27AABCA1234F1Z5#', $html);
+        $this->assertStringNotContainsString('Ship to', $html);
+        $this->assertStringNotContainsString('<div class="name">', $header);
+        $items = substr($html, strpos($html, 'id="pdf-items"'), strpos($html, '</table>', strpos($html, 'id="pdf-items"')) - strpos($html, 'id="pdf-items"'));
+        $this->assertStringContainsString('CGST %', $items);
+        $this->assertStringNotContainsString('>CGST</th>', $items);
+        $this->assertStringNotContainsString('>SGST</th>', $items);
+        $this->assertStringNotContainsString('38.25', $items);
+        $this->assertStringContainsString('501.50', $items);
+        $this->assertMatchesRegularExpression('#Part BRK-2210<br><span class="muted">Part no:</span> <b>BRK-2210</b>#', $items);
+        // the header room fits the header: well under the old fixed 192pt
+        preg_match('/@page\{margin:(\d+)pt/', $html, $mg);
+        $this->assertLessThan(140, (int) $mg[1]);
+        // the totals still carry the GST amounts, unchanged
+        $this->assertSame(round(425 * 0.09, 2), (float) $inv->cgst_amount);
+        $this->assertSame(round(425 * 1.18, 2), (float) $inv->grand_total);
+
+        // Bill from set up in Admin > Masters > Company: printed instead of the company's own (and in the signatory)
+        $payload = ['name' => 'Nursery Components Pvt Ltd', 'gstin' => '27AAACN1234F1Z5', 'bill_from_name' => 'Nursery Plants (Chakan unit)',
+            'bill_from_address' => "Gat 5, Chakan\nPune 410501", 'bill_from_gstin' => '27aabcn9999f1z2'];
+        $this->actingAs($this->admin())->put('/admin/masters/company', $payload)->assertSessionHasNoErrors();
+        $c = Company::current();
+        $this->assertSame('27AABCN9999F1Z2', $c->bill_from_gstin);
+        $this->assertSame(['name' => 'Nursery Plants (Chakan unit)', 'address' => "Gat 5, Chakan\nPune 410501", 'gstin' => '27AABCN9999F1Z2', 'state' => 'Maharashtra (27)'], $c->billFrom());
+        $html = $render();
+        $this->assertMatchesRegularExpression('#<b>Nursery Plants \(Chakan unit\)</b>\s*<br>Gat 5, Chakan<br />\s*Pune 410501\s*<br><b>GSTIN</b> 27AABCN9999F1Z2#', $html);
+        $this->assertStringContainsString('For <b>Nursery Plants (Chakan unit)</b>', $html);
+        $this->assertStringNotContainsString('Nursery Components Pvt Ltd', $html);
+        // GST is worked out from the company's state, so a Bill from GSTIN of another state is refused
+        $this->actingAs($this->admin())->from('/admin/masters/company')->put('/admin/masters/company', ['bill_from_gstin' => '33AABCN9999F1Z2'] + $payload)
+            ->assertSessionHasErrors(['bill_from_gstin' => 'The Bill from GSTIN must be of the same state as the company GSTIN (27): GST on invoices is worked out from the company\'s state.']);
+        $this->assertSame('27AABCN9999F1Z2', Company::current()->bill_from_gstin);
+        // blank again: the company's own
+        $this->actingAs($this->admin())->put('/admin/masters/company', ['bill_from_name' => '', 'bill_from_address' => '', 'bill_from_gstin' => ''] + $payload)->assertSessionHasNoErrors();
+        $this->assertSame('Nursery Components Pvt Ltd', Company::current()->billFrom()['name']);
+        $this->assertStringContainsString('Bill from (tax invoice)', $this->actingAs($this->admin())->get('/admin/masters/company')->getContent());
     }
 
     public function test_pdf_totals_never_overlap_the_items_whatever_the_number_of_lines(): void

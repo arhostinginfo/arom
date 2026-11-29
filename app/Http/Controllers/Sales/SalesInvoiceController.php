@@ -145,11 +145,13 @@ class SalesInvoiceController extends Controller
         $w = $canvas->get_width();
         $h = $canvas->get_height();
         $grey = [0.29, 0.33, 0.39];
-        $address = $company->address ? ' · '.Str::limit(preg_replace('/\s*\n\s*/', ', ', $company->address), 110) : '';
+        // the seller as in the Bill from box (29/11/2026): Admin > Company's Bill from, else the company's own
+        $from = $company->billFrom();
+        $address = $from['address'] ? ' · '.Str::limit(preg_replace('/\s*\n\s*/', ', ', $from['address']), 110) : '';
         $contact = trim(($company->phone ? 'Ph '.$company->phone : '').($company->phone && $company->email ? ' · ' : '').($company->email ?? ''));
         $canvas->line(28, $h - 44, $w - 28, $h - 44, [0.61, 0.64, 0.69], 0.75);
         $canvas->text(28, $h - 40, 'This is a computer generated '.strtolower($invoice->title()).'.', $bold, 6.8, $grey);
-        $canvas->text(28, $h - 31, Str::limit($company->name.$address, 105), $font, 6.8, $grey);
+        $canvas->text(28, $h - 31, Str::limit($from['name'].$address, 105), $font, 6.8, $grey);
         if ($contact !== '') {
             $canvas->text(28, $h - 22, $contact, $font, 6.8, $grey);
         }

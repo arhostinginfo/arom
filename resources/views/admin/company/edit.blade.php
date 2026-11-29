@@ -62,6 +62,33 @@
       </fieldset>
     </div>
   </div>
+  {{-- Tax invoice "Bill from" (29/11/2026): the seller box of the tax invoice PDF. Each field left blank prints the company's own. --}}
+  <div class="sectcard">
+    <div class="sh"><h2>Bill from (tax invoice)</h2></div>
+    <div class="sb">
+      <fieldset @disabled(! $canSave) style="border:0;padding:0;margin:0;min-width:0;display:grid;gap:14px">
+      <p class="hint" style="margin:0">Printed in the Bill from box of the tax invoice PDF. Leave a field blank to print the company's own name, address or GSTIN from above.</p>
+      <div class="fgrid">
+        <div class="field">
+          <label for="bill_from_name">Bill from name</label>
+          <input class="inp @error('bill_from_name') err @enderror" id="bill_from_name" name="bill_from_name" value="{{ $v('bill_from_name') }}" maxlength="150" placeholder="{{ $company->name }}">
+          @include('partials.ferr', ['name' => 'bill_from_name'])
+        </div>
+        <div class="field">
+          <label for="bill_from_gstin">Bill from GSTIN</label>
+          <input class="inp @error('bill_from_gstin') err @enderror" id="bill_from_gstin" name="bill_from_gstin" value="{{ $v('bill_from_gstin') }}" maxlength="15" style="text-transform:uppercase" placeholder="{{ $company->gstin }}">
+          <span class="hint txt">Same state as the company GSTIN. The state printed is read from its first two digits.</span>
+          @include('partials.ferr', ['name' => 'bill_from_gstin'])
+        </div>
+        <div class="field" style="grid-column:1/-1">
+          <label for="bill_from_address">Bill from address</label>
+          <textarea class="inp @error('bill_from_address') err @enderror" id="bill_from_address" name="bill_from_address" rows="2" maxlength="1000" style="height:auto;padding-top:8px">{{ $v('bill_from_address') }}</textarea>
+          @include('partials.ferr', ['name' => 'bill_from_address'])
+        </div>
+      </div>
+      </fieldset>
+    </div>
+  </div>
   @if ($canSave)
     <div class="formfoot"><span class="sp"></span><button class="btn pri" type="submit"><svg class="ico"><use href="#i-check"/></svg>Save company details</button></div>
   @endif

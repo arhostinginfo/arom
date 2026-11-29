@@ -3,7 +3,10 @@
   fixed, footer fixed at bottom, GST & total amount on last page"; 11/11/2026: "header on every page, the totals fixed as
   the footer of the last page").
   - #pdf-header is position:fixed inside the top @page margin, so dompdf repeats it on every page.
-  - Bill to / Ship to / Transport print once, on the first page under the header.
+  - The header (every page): the title box in the centre (logo at its left) and the invoice no / date / PO / place of
+    supply rows (29/11/2026).
+  - Bill from (the seller, set up in Admin > Masters > Company) / Bill to / Transport print once, on the first page under
+    the header (29/11/2026: they replace the company block of the header and the Ship to box).
   - The item table's head repeats on each page (thead); a row never splits across pages.
   - The totals block (HSN summary, amount in words, bank, payment terms, declaration, totals, signatory) is on the last
     page only, at its bottom: an invisible copy (#pdf-totals-space) in the flow after the last item keeps its room, or
@@ -45,22 +48,26 @@
   $roundOff = round((float) $inv->grand_total - (float) $inv->taxable_value - $gstTotal, 2);
   $bank = array_filter(['Bank' => $company->getAttribute('bank_name'), 'A/c no' => $company->getAttribute('bank_account_no'),
       'IFSC' => $company->getAttribute('bank_ifsc'), 'Branch' => $company->getAttribute('bank_branch')]);
-  $contact = trim(($company->phone ? 'Ph '.$company->phone : '').($company->phone && $company->email ? ' · ' : '').($company->email ?? ''));
+  // The seller (29/11/2026): the "Bill from" box, set up in Admin > Masters > Company (each blank field prints the
+  // company's own). It replaces the company block of the header and the Ship to box.
+  $from = $company->billFrom();
+  // Header height (29/11/2026, client: "remove space above Bill to"): the room kept for the header on every page is worked
+  // out from what it prints (the title box or the logo, whichever is taller, and the two meta rows, 72pt), not a fixed
+  // 168pt, so it leaves no gap above Bill from / Bill to.
+  $headerH = (int) ceil(max(48 + ($inv->isCancelled() ? 14 : 0), $logo ? $logo['height'] + 6 : 0) + 72);
 @endphp
 <style>
   /* 192pt / 168pt: room for the header on every page, with a logo and a long company address (03/11/2026). The bottom
      margin keeps room for the footer line (last page) and the page number (every page). */
-  @page{margin:192pt 28pt 50pt 28pt}
+  @page{margin:{{ $headerH + 14 }}pt 28pt 50pt 28pt}
   body{font-family:"DejaVu Sans",sans-serif;font-size:7.6pt;color:#1f2937;line-height:1.3}
   table{width:100%;border-collapse:collapse}
   td,th{vertical-align:top}
   .r{text-align:right}
   .c{text-align:center}
   .muted{color:#6b7280}
-  #pdf-header{position:fixed;top:-176pt;left:0;right:0;height:168pt}
-  .co td{padding:0}
-  .co .name{font-size:12.5pt;font-weight:bold;color:#065f46}
-  .ttl{border:1px solid #065f46;text-align:center;padding:4pt 6pt}
+  #pdf-header{position:fixed;top:-{{ $headerH + 6 }}pt;left:0;right:0;height:{{ $headerH }}pt}
+  .ttl{border:1px solid #065f46;text-align:center;padding:4pt 6pt;margin-bottom:4pt}
   .ttl .t{font-size:12pt;font-weight:bold;color:#065f46;letter-spacing:.04em}
   .meta{margin-top:5pt;border:1px solid #9ca3af}
   .meta td{padding:2.5pt 5pt;border:1px solid #d1d5db;width:25%}
@@ -86,17 +93,10 @@
 
 {{-- ===== Header: every page (fixed in the top margin) ===== --}}
 <div id="pdf-header">
-  <table class="co">
+  {{-- Title box in the centre, the logo (if any) at the left (29/11/2026). The seller is in the Bill from box. --}}
+  <table>
     <tr>
-      @if ($logo)
-        <td style="width:{{ $logo['width'] + 8 }}pt"><img src="{{ $logo['src'] }}" width="{{ $logo['width'] }}" height="{{ $logo['height'] }}" alt=""></td>
-      @endif
-      <td>
-        <div class="name">{{ $company->name }}</div>
-        @if ($company->address)<div>{{ \Illuminate\Support\Str::limit(preg_replace('/\s*\n\s*/', ', ', $company->address), 120) }}</div>@endif
-        <div>@if ($company->gstin)<b>GSTIN</b> {{ $company->gstin }}@endif @if ($companyState) &nbsp;<b>State</b> {{ $companyState }}@endif @if ($company->pan) &nbsp;<b>PAN</b> {{ $company->pan }}@endif</div>
-        @if ($contact)<div class="muted">{{ $contact }}</div>@endif
-      </td>
+      <td style="width:194pt">@if ($logo)<img src="{{ $logo['src'] }}" width="{{ min($logo['width'], 190) }}" height="{{ round($logo['height'] * min($logo['width'], 190) / $logo['width'], 1) }}" alt="">@endif</td>
       <td style="width:150pt">
         <div class="ttl">
           <div class="t">{{ $title }}</div>
@@ -104,6 +104,7 @@
           @if ($inv->isCancelled())<div class="cancel">CANCELLED</div>@endif
         </div>
       </td>
+      <td style="width:194pt"></td>
     </tr>
   </table>
   <table class="meta">
@@ -122,21 +123,21 @@
   </table>
 </div>
 
-{{-- ===== First page: parties and transport ===== --}}
+{{-- ===== First page: Bill from (seller) and Bill to (recipient), then transport (29/11/2026: Ship to removed) ===== --}}
 <table>
   <tr>
     <td class="box" style="width:50%">
-      <span class="h">Bill to (recipient)</span>
-      <b>{{ $inv->party?->name }}</b><br>
-      {!! nl2br(e($inv->party?->billing_address)) !!}
-      <br><b>GSTIN</b> {{ $inv->party?->gstin ?: ($export ? 'Not applicable (export)' : 'Unregistered') }}
-      @if ($partyState)<br><b>State</b> {{ $partyState }}@endif
+      <span class="h">Bill from</span>
+      <b>{{ $from['name'] }}</b>
+      @if ($from['address'])<br>{!! nl2br(e($from['address'])) !!}@endif
+      <br><b>GSTIN</b> {{ $from['gstin'] ?: '-' }}
+      @if ($from['state'])<br><b>State</b> {{ $from['state'] }}@endif
     </td>
     <td class="box">
-      <span class="h">Ship to (consignee)</span>
-      <b>{{ $inv->party?->name }}</b><br>
-      {!! nl2br(e($inv->shipping_address)) !!}
-      @if ($inv->party?->gstin)<br><b>GSTIN</b> {{ $inv->party->gstin }}@endif
+      <span class="h">Bill to (recipient)</span>
+      <b>{{ $inv->party?->name }}</b>
+      @if ($inv->party?->billing_address)<br>{!! nl2br(e($inv->party->billing_address)) !!}@endif
+      <br><b>GSTIN</b> {{ $inv->party?->gstin ?: ($export ? 'Not applicable (export)' : 'Unregistered') }}
       @if ($partyState)<br><b>State</b> {{ $partyState }}@endif
     </td>
   </tr>
@@ -160,9 +161,10 @@
       <th style="width:24pt">UOM</th>
       <th class="r" style="width:40pt">Rate</th>
       <th class="r" style="width:52pt">Taxable value</th>
+      {{-- CGST / SGST: the rate only on each row (29/11/2026); the amounts are in the HSN summary and the totals --}}
       @if ($intra)
-        <th class="r" style="width:22pt">CGST %</th><th class="r" style="width:42pt">CGST</th>
-        <th class="r" style="width:22pt">SGST %</th><th class="r" style="width:42pt">SGST</th>
+        <th class="r" style="width:26pt">CGST %</th>
+        <th class="r" style="width:26pt">SGST %</th>
       @elseif ($inter)
         <th class="r" style="width:22pt">IGST %</th><th class="r" style="width:46pt">IGST</th>
       @endif
@@ -173,15 +175,16 @@
   @foreach ($inv->lines as $l)
     <tr class="ln">
       <td class="c">{{ $l->line_no }}</td>
-      <td><b>{{ $l->item?->item_no }}</b> {{ $l->item?->description }}</td>
+      {{-- Description, with the part no on the line below (29/11/2026) --}}
+      <td>@if ($l->item?->description){{ $l->item->description }}<br>@endif<span class="muted">Part no:</span> <b>{{ $l->item?->item_no }}</b></td>
       <td>{{ $l->hsn_code }}</td>
       <td class="r">{{ \App\Support\Money::indian($l->quantity, 3) }}</td>
       <td>{{ $l->item?->uom?->code }}</td>
       <td class="r">{{ rtrim(rtrim(number_format((float) $l->rate, 4, '.', ''), '0'), '.') }}</td>
       <td class="r">{{ $m($l->taxable_value) }}</td>
       @if ($intra)
-        <td class="r">{{ $pct($l->cgst_rate) }}</td><td class="r">{{ $m($l->cgst_amount) }}</td>
-        <td class="r">{{ $pct($l->sgst_rate) }}</td><td class="r">{{ $m($l->sgst_amount) }}</td>
+        <td class="r">{{ $pct($l->cgst_rate) }}</td>
+        <td class="r">{{ $pct($l->sgst_rate) }}</td>
       @elseif ($inter)
         <td class="r">{{ $pct($l->igst_rate) }}</td><td class="r">{{ $m($l->igst_amount) }}</td>
       @endif
@@ -243,7 +246,7 @@
           <tr class="grand"><td>Grand total</td><td class="r">{{ $cur ? $cur.' ' : '₹' }}{{ $m($inv->grand_total) }}</td></tr>
         </table>
         <div class="sign" style="margin-top:8pt">
-          For <b>{{ $company->name }}</b>
+          For <b>{{ $from['name'] }}</b>
           <div style="height:36pt"></div>
           Authorised signatory
         </div>

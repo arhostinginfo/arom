@@ -287,14 +287,16 @@ class TaxInvoiceFixesTest extends TestCase
         $header = strpos($html, '<div id="pdf-header">');
         $items = strpos($html, '<table class="items" id="pdf-items">');
         $this->assertTrue($header < strpos($html, 'Bill to (recipient)') && $header < $items);
-        foreach (['TAX INVOICE', 'Original for recipient', 'Nursery Components Pvt Ltd', 'GSTIN</b> 27AAACN1234F1Z5', 'Maharashtra (27)', 'PAN</b> AAACN1234F',
+        foreach (['TAX INVOICE', 'Original for recipient', 'Maharashtra (27)',
             $inv->invoice_no, today()->format('d/m/Y'), 'Place of supply', 'Reverse charge</b><br>No'] as $s) {
             $this->assertStringContainsString($s, substr($html, $header, $items - $header), $s);
         }
-        // first page: parties and transport
-        foreach (['Bill to (recipient)', 'Ship to (consignee)', 'Apex Auto Components', 'Gate 2, Chakan, Pune', '27AABCA1234F1Z5', 'Sai Logistics', 'MH 14 AB 1234', '42 km'] as $s) {
+        // first page: Bill from (the seller: 29/11/2026, out of the header), Bill to and transport; no Ship to
+        $this->assertStringNotContainsString('Nursery Components Pvt Ltd', substr($html, $header, strpos($html, '<span class="h">Bill from') - $header));
+        foreach (['Bill from', 'Nursery Components Pvt Ltd', 'GSTIN</b> 27AAACN1234F1Z5', 'Bill to (recipient)', 'Apex Auto Components', '27AABCA1234F1Z5', 'Sai Logistics', 'MH 14 AB 1234', '42 km'] as $s) {
             $this->assertStringContainsString($s, $html, $s);
         }
+        $this->assertStringNotContainsString('Ship to', $html);
         // the item table: 60 rows, CGST / SGST columns
         $this->assertSame(60, substr_count($html, '<tr class="ln">'));
         $this->assertStringContainsString('Description of goods', $html);

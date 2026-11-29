@@ -54,6 +54,7 @@ class CompanyService
 
     private function snapshot(Company $c): array
     {
-        return ['Name' => $c->exists ? $c->name : null, 'GSTIN' => $c->gstin, 'PAN' => $c->pan, 'Address' => $c->address, 'Phone' => $c->phone, 'Email' => $c->email];
+        return ['Name' => $c->exists ? $c->name : null, 'GSTIN' => $c->gstin, 'PAN' => $c->pan, 'Address' => $c->address, 'Phone' => $c->phone, 'Email' => $c->email,
+            'Bill from name' => $c->bill_from_name, 'Bill from address' => $c->bill_from_address, 'Bill from GSTIN' => $c->bill_from_gstin];
     }
 }
