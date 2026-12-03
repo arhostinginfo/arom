@@ -387,28 +387,142 @@ class CombinedChangesReviewTest extends TestCase
         $this->assertSame($n, preg_match_all('#/Type\s*/Page[^s]#', $pdf));
     }
 
+    public function test_pdf_config_decimals_and_grand_total_rounding_of_03_12(): void
+    {
+        // client, 03/12/2026: Admin > Page setup > PDF: 2 or 3 decimals for the Rate, IGST and Total columns, and the
+        // grand total rounded like Tally (Normal / Upward / Downward to the nearest rupee). Printed only: saved amounts stay.
+        $this->assertSame(1234.0, \App\Support\PdfFormat::grandTotal(1234.49, 'normal'));
+        $this->assertSame(1235.0, \App\Support\PdfFormat::grandTotal(1234.50, 'normal'));
+        $this->assertSame(1235.0, \App\Support\PdfFormat::grandTotal(1234.01, 'up'));
+        $this->assertSame(1234.0, \App\Support\PdfFormat::grandTotal(1234.99, 'down'));
+        $this->assertSame(1234.0, \App\Support\PdfFormat::grandTotal(1234.0, 'up'));
+        $this->assertSame(1234.56, \App\Support\PdfFormat::grandTotal(1234.56, 'none'));
+
+        // the Page setup page: the PDF section with the two settings, saved by Submit; defaults 2 decimals and no rounding
+        $page = $this->actingAs($this->admin())->get('/admin/page-setup')->assertOk()->getContent();
+        $this->assertStringContainsString('<h2 id="pdfHd">PDF</h2>', $page);
+        $this->assertTrue(strpos($page, 'id="pdfHd"') < strpos($page, 'id="ps-crm"'));
+        $this->assertMatchesRegularExpression('#<option value="2" selected>2 decimals#', $page);
+        $this->assertMatchesRegularExpression('#<option value="none" selected>No rounding#', $page);
+        $this->assertStringContainsString('Submit</button>', substr($page, strpos($page, 'id="pdfConfigForm"'), 6000));
+        $this->actingAs($this->admin())->from('/admin/page-setup')->put('/admin/page-setup-pdf', ['pdf_decimals' => '4', 'pdf_grand_total_rounding' => 'sideways'])
+            ->assertSessionHasErrors(['pdf_decimals', 'pdf_grand_total_rounding']);
+        $this->actingAs($this->sales())->put('/admin/page-setup-pdf', ['pdf_decimals' => '3', 'pdf_grand_total_rounding' => 'up'])->assertForbidden();
+
+        // an invoice of 10 x 42.125 + 18% GST: 421.25 + 75.83 = 497.08 (inter-state: IGST)
+        $this->company();
+        $party = $this->customer('Karnataka Motors', ['gstin' => '29AABCK1234F1Z5']);
+        $a = $this->part($party, 'BRK-3', 42.125, 'GST 18%', '8708');
+        $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($party, [['item_id' => $a->id, 'quantity' => '10', 'rate' => '']]))->assertSessionHasNoErrors();
+        $inv = SalesInvoice::latest('id')->firstOrFail();
+        $saved = [(string) $inv->grand_total, (string) $inv->taxable_value, (string) $inv->igst_amount];
+        $render = fn () => view('pdf.sales-invoice', ['inv' => $inv->fresh(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']), 'company' => Company::current(), 'logo' => null])->render();
+        $items = fn ($h) => substr($h, strpos($h, 'id="pdf-items"'), strpos($h, '</table>', strpos($h, 'id="pdf-items"')) - strpos($h, 'id="pdf-items"'));
+
+        // defaults: 2 decimals, the grand total as saved, no round off line
+        $h = $render();
+        $this->assertStringContainsString('<td class="r">42.13</td>', $items($h));
+        $this->assertStringContainsString('<td class="r">75.83</td>', $items($h));
+        $this->assertStringContainsString('<td class="r">497.08</td>', $items($h));
+        $this->assertStringContainsString('₹497.08', $h);
+        $this->assertStringNotContainsString('Round off', $h);
+
+        // 3 decimals, rounded upward
+        $this->actingAs($this->admin())->put('/admin/page-setup-pdf', ['pdf_decimals' => '3', 'pdf_grand_total_rounding' => 'up'])
+            ->assertRedirect('/admin/page-setup')->assertSessionHas('toast', 'PDF config saved · 3 decimals · Upward');
+        $this->assertDatabaseHas('activity_logs', ['action' => 'settings.updated']);
+        $h = $render();
+        $this->assertStringContainsString('<td class="r">42.125</td>', $items($h));
+        $this->assertStringContainsString('<td class="r">75.830</td>', $items($h));
+        $this->assertStringContainsString('<td class="r">497.080</td>', $items($h));
+        $this->assertStringContainsString('<tr><td>Round off</td><td class="r">0.92</td></tr>', $h);
+        $this->assertStringContainsString('₹498.00', $h);
+        $this->assertStringContainsString('Rupees Four Hundred Ninety Eight Only', $h);
+
+        // normal and downward: 497.08 to 497.00, round off -0.08
+        foreach (['normal', 'down'] as $mode) {
+            $this->actingAs($this->admin())->put('/admin/page-setup-pdf', ['pdf_decimals' => '2', 'pdf_grand_total_rounding' => $mode])->assertSessionHasNoErrors();
+            $h = $render();
+            $this->assertStringContainsString('<tr><td>Round off</td><td class="r">-0.08</td></tr>', $h, $mode);
+            $this->assertStringContainsString('₹497.00', $h, $mode);
+        }
+        // the saved invoice is unchanged, and the PDF still renders
+        $inv->refresh();
+        $this->assertSame($saved, [(string) $inv->grand_total, (string) $inv->taxable_value, (string) $inv->igst_amount]);
+        $this->actingAs($this->admin())->get("/sales/invoices/{$inv->id}/pdf")->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_qr_code_box_on_the_invoice_page_of_03_12(): void
+    {
+        // client, 03/12/2026: a "QR code" box beside the copies on the invoice page (bar and Generate PDF pop-up): ticked,
+        // the PDF has the QR code beside Ship to; not ticked, no QR code, Bill to / Ship to half and half, transport over both
+        $this->company();
+        $party = $this->customer();
+        $a = $this->part($party, 'QR-1', 100, 'GST 18%', '8708');
+        $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($party, [['item_id' => $a->id, 'quantity' => '2', 'rate' => '']]))->assertSessionHasNoErrors();
+        $inv = SalesInvoice::latest('id')->firstOrFail();
+        $page = $this->actingAs($this->admin())->get("/sales/invoices/{$inv->id}")->assertOk()->getContent();
+        $this->assertSame(2, substr_count($page, '<label class="chk"><input type="checkbox" name="qr" value="1" data-qr> QR code</label>'));
+        $this->assertStringContainsString('<input type="hidden" name="qr" value="0" data-email-qr>', $page);
+
+        $render = fn (?bool $qr) => view('pdf.sales-invoice', ['inv' => $inv->fresh(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']),
+            'company' => Company::current(), 'logo' => null] + ($qr === null ? [] : ['withQr' => $qr]))->render();
+        $on = $render(true);
+        $this->assertStringContainsString('Scan for invoice details', $on);
+        // (03/12/2026) the QR is in the header box, at the right of the seller's details (the logo is at the left)
+        $this->assertMatchesRegularExpression('#<table class="brand">\s*<tr>\s*<td class="side">.*?</td>\s*<td>.*?</td>\s*<td class="side c"><img src="data:image/png;base64,[A-Za-z0-9+/=]+" width="70" height="70" alt=""><br><span class="muted" style="font-size:6pt">Scan for invoice details</span></td>#s', $on);
+        $this->assertTrue(strpos($on, 'Scan for invoice details') < strpos($on, 'Bill to (recipient)'));
+        foreach ([$on, $render(false), $render(null)] as $html) {
+            $this->assertStringContainsString('<td class="box" style="width:50%">', $html);
+            $this->assertStringContainsString('<td class="box" colspan="2">', $html);
+        }
+        foreach ([$render(false), $render(null)] as $off) {
+            foreach (['Scan for invoice details', '<img'] as $gone) {
+                $this->assertStringNotContainsString($gone, $off, $gone);
+            }
+            $this->assertStringContainsString('<td class="side c"></td>', $off);
+        }
+        // the PDF link: ?qr=1 with the QR (a bigger file: the QR image), without it none
+        $with = $this->actingAs($this->admin())->get("/sales/invoices/{$inv->id}/pdf?copies[]=original&qr=1")->assertOk()->getContent();
+        $without = $this->actingAs($this->admin())->get("/sales/invoices/{$inv->id}/pdf?copies[]=original")->assertOk()->getContent();
+        $this->assertStringStartsWith('%PDF', $without);
+        $this->assertGreaterThan(substr_count($without, '/Subtype /Image'), substr_count($with, '/Subtype /Image'));
+
+        // Email: the QR choice goes with it
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->actingAs($this->admin())->from("/sales/invoices/{$inv->id}")->post("/sales/invoices/{$inv->id}/email", ['email_to' => 'a@b.example', 'copies' => ['original'], 'qr' => '1'])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendInvoiceMail::class, fn ($j) => $j->qr === true);
+        $this->actingAs($this->admin())->from("/sales/invoices/{$inv->id}")->post("/sales/invoices/{$inv->id}/email", ['email_to' => 'a@b.example', 'copies' => ['original'], 'qr' => '0'])->assertSessionHasNoErrors();
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendInvoiceMail::class, fn ($j) => $j->qr === false);
+        \Illuminate\Support\Facades\Mail::fake();
+        (new \App\Jobs\SendInvoiceMail($inv->id, 'a@b.example', ['Original'], $this->admin()->id, true))->handle();
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\InvoiceMail::class, fn ($m) => $m->qr === true && count($m->attachments()) === 1);
+    }
+
     public function test_pdf_of_03_12_no_place_of_supply_row_and_a_sample_qr_right_of_ship_to(): void
     {
         // client, 03/12/2026: the place of supply / supply / unit row is gone; a sample QR (the e-invoice summary fields)
-        // in a box right of Ship to, beside Bill to / Ship to; the transport row runs full width under it
+        // in a box right of Ship to, beside Bill to / Ship to; the transport row runs full width under it. With the "QR code" box
+        // ticked on the invoice page
         $this->company();
         $party = $this->customer();
         $a = $this->part($party, 'BRK-2210', 42.5, 'GST 18%', '8708');
         $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($party, [['item_id' => $a->id, 'quantity' => '10', 'rate' => '']]))->assertSessionHasNoErrors();
         $inv = SalesInvoice::latest('id')->firstOrFail()->load(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']);
-        $html = view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => null])->render();
+        $html = view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => null, 'withQr' => true])->render();
         foreach (['Place of supply', '<b>Supply</b>', '<b>Unit</b>'] as $gone) {
             $this->assertStringNotContainsString($gone, $html, $gone);
         }
         $this->assertSame(1, substr_count(substr($html, strpos($html, 'class="meta"'), strpos($html, '</table>', strpos($html, 'class="meta"')) - strpos($html, 'class="meta"')), '<tr>'));
-        $this->assertMatchesRegularExpression('#<span class="h">Ship to \(consignee\)</span>.*?</td>\s*<td class="box c" style="width:76pt;padding:3pt">\s*<img src="data:image/png;base64,[A-Za-z0-9+/=]+" width="70" height="70" alt=""><br><span class="muted" style="font-size:6pt">Scan for invoice details</span>#s', $html);
+        $this->assertMatchesRegularExpression('#<td class="side c"><img src="data:image/png;base64,[A-Za-z0-9+/=]+" width="70" height="70" alt=""><br><span class="muted" style="font-size:6pt">Scan for invoice details</span></td>#', $html);
+        $this->assertStringContainsString('.brand{border:1px solid #9ca3af}', $html);
 
         $text = \App\Support\InvoiceQr::text($inv, '27AAACN1234F1Z5');
         $this->assertSame(implode("
 ", ['SellerGstin: 27AAACN1234F1Z5', 'BuyerGstin: 27AABCA1234F1Z5', 'DocNo: '.$inv->invoice_no, 'DocTyp: INV',
             'DocDt: '.today()->format('d/m/Y'), 'TotInvVal: 501.50', 'ItemCnt: 1', 'MainHsnCode: 8708']), $text);
         // the transport row runs the full width, under the QR too
-        $this->assertMatchesRegularExpression('#<td class="box" colspan="3">\s*<span class="h">Transport</span>#', $html);
+        $this->assertMatchesRegularExpression('#<td class="box" colspan="2">\s*<span class="h">Transport</span>#', $html);
         // the QR decodes back to that text
         $uri = \App\Support\InvoiceQr::dataUri($inv, '27AAACN1234F1Z5');
         $this->assertStringStartsWith('data:image/png;base64,', $uri);
@@ -434,7 +548,7 @@ class CombinedChangesReviewTest extends TestCase
         $render = fn () => view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => null])->render();
         $html = $render();
         $header = substr($html, strpos($html, 'id="pdf-header"'), strpos($html, 'id="pdf-copy-0"') - strpos($html, 'id="pdf-header"'));
-        $this->assertMatchesRegularExpression('#<div class="ttl">\s*<div class="t">TAX INVOICE</div>\s*</div>\s*<div class="seller">\s*<div class="name">Nursery Components Pvt Ltd</div>\s*<div>Plot 21, MIDC Chakan, Pune 410501</div>\s*<div>GSTIN 27AAACN1234F1Z5 · State Maharashtra \(27\)</div>\s*<div class="muted">PAN AAACN1234F · Ph 020 2345 6789 · accounts@nursery.example</div>#', $header);
+        $this->assertMatchesRegularExpression('#<div class="ttl">\s*<div class="t">TAX INVOICE</div>\s*</div>\s*<table class="brand">\s*<tr>\s*<td class="side">[^\n]*</td>\s*<td>\s*<div class="seller">\s*<div class="name">Nursery Components Pvt Ltd</div>\s*<div>Plot 21, MIDC Chakan, Pune 410501</div>\s*<div>GSTIN 27AAACN1234F1Z5 · State Maharashtra \(27\)</div>\s*<div class="muted">PAN AAACN1234F · Ph 020 2345 6789 · accounts@nursery.example</div>#', $header);
         $this->assertStringNotContainsString('Original for recipient', $html);
         $this->assertStringNotContainsString('Reverse charge', $header);
         $this->assertStringNotContainsString('Bill from', $html);
@@ -447,6 +561,10 @@ class CombinedChangesReviewTest extends TestCase
         }
         $this->assertStringContainsString('501.50', $items);
         $this->assertMatchesRegularExpression('#Part BRK-2210<br><span class="muted">Part no:</span> <b>BRK-2210</b>#', $items);
+        // 03/12/2026: the table head and cells centred, the description left
+        $this->assertStringContainsString('.items th,.items td{text-align:center}', $html);
+        $this->assertStringContainsString('.items td.desc{text-align:left}', $html);
+        $this->assertStringContainsString('<td class="desc">Part BRK-2210<br>', $items);
         // the HSN summary and the totals keep the taxable value, the rates and the GST amounts, unchanged
         $this->assertStringContainsString('<td class="r">9</td><td class="r">38.25</td>', $html);
         $this->assertSame(round(425 * 0.09, 2), (float) $inv->cgst_amount);
@@ -678,9 +796,8 @@ class CombinedChangesReviewTest extends TestCase
         $html = view('pdf.sales-invoice', ['inv' => $invoices['export']->fresh(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']), 'company' => Company::current(), 'logo' => null])->render();
         $this->assertStringContainsString('Not applicable (export)', $html);
         $this->assertStringContainsString('Nil (LUT)', $html);
-        // no logo; the only image is the sample QR (03/12/2026)
-        $this->assertSame(1, substr_count($html, '<img'));
-        $this->assertStringContainsString('<img src="data:image/png;base64,', $html);
+        // no logo, and no QR (the "QR code" box is not ticked, 03/12/2026)
+        $this->assertStringNotContainsString('<img', $html);
     }
 
     // ---- 5. Shared Sales page: links, not dead buttons; the Import dialog still opens ----

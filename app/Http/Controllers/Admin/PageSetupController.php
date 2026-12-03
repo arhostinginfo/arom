@@ -42,7 +42,21 @@ class PageSetupController extends Controller
             }
         }
 
-        return view('admin.page-setup.index', ['groups' => $groups, 'modules' => $modules->all()]);
+        return view('admin.page-setup.index', ['groups' => $groups, 'modules' => $modules->all(),
+            'pdfDecimals' => \App\Support\PdfFormat::decimals(), 'pdfRounding' => \App\Support\PdfFormat::rounding()]);
+    }
+
+    /** PDF config (03/12/2026): decimals of Rate / IGST / Total and the grand total rounding, used when a PDF is made. */
+    public function updatePdf(\Illuminate\Http\Request $request, \App\Services\AppSettings $settings): RedirectResponse
+    {
+        $data = $request->validate([
+            'pdf_decimals' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\PdfFormat::DECIMAL_CHOICES))],
+            'pdf_grand_total_rounding' => ['required', \Illuminate\Validation\Rule::in(array_keys(\App\Support\PdfFormat::ROUNDING_CHOICES))],
+        ], [], ['pdf_decimals' => 'decimals', 'pdf_grand_total_rounding' => 'grand total rounding']);
+        $settings->save($data, $request->user(), fn ($v, $key) => $key === \App\Support\PdfFormat::ROUNDING ? (\App\Support\PdfFormat::ROUNDING_CHOICES[$v] ?? $v) : $v);
+
+        return redirect()->route('admin.page-setup.index')->with('toast', 'PDF config saved · '.$data['pdf_decimals'].' decimals · '
+            .strtok(\App\Support\PdfFormat::ROUNDING_CHOICES[$data['pdf_grand_total_rounding']], ':'));
     }
 
     public function edit(string $page): View

@@ -21,7 +21,7 @@ class SendInvoiceMail implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public int $invoiceId, public string $to, public array $copies, public int $senderId)
+    public function __construct(public int $invoiceId, public string $to, public array $copies, public int $senderId, public bool $qr = false)
     {
     }
 
@@ -31,6 +31,6 @@ class SendInvoiceMail implements ShouldQueue
         if (! $invoice) {
             return;
         }
-        Mail::to($this->to)->send(new InvoiceMail($invoice, $this->copies));
+        Mail::to($this->to)->send(new InvoiceMail($invoice, $this->copies, $this->qr));
     }
 }

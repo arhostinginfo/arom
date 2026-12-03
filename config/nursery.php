@@ -217,6 +217,9 @@ return [
     // upload_max_kb: maximum size of a file upload on a form, in KB (shown in MB); see App\Support\UploadLimit.
     'settings' => [
         'upload_max_kb' => ['label' => 'Maximum upload size', 'default' => 1024],
+        // Admin > Page setup > PDF (03/12/2026), App\Support\PdfFormat: applied when an invoice PDF is made
+        'pdf_decimals' => ['label' => 'PDF decimals (Rate, IGST, Total)', 'default' => 2],
+        'pdf_grand_total_rounding' => ['label' => 'PDF grand total rounding', 'default' => 'none'],
     ],
 
     /*

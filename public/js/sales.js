@@ -228,12 +228,17 @@ $$('[data-go-so]').forEach(function(a){a.addEventListener('click',function(e){e.
   function sync(){
     var on=boxes.filter(function(b){return b.checked});
     [].forEach.call(btns,function(b){b.disabled=!on.length});
-    if(hint)hint.style.display=on.length?'none':'';
+    if(hint)hint.style.visibility=on.length?'hidden':''; // keeps its room, so nothing moves (03/12/2026)
     if(f.id!=='invPdf'||!on.length)return;
     var txt=document.querySelector('[data-email-copies]'),hold=document.querySelector('[data-email-copy-inputs]');
     if(txt)txt.textContent=on.map(function(b){return b.parentNode.textContent.trim()}).join(', ');
     if(hold){hold.innerHTML='';on.forEach(function(b){var i=document.createElement('input');i.type='hidden';i.name='copies[]';i.value=b.value;hold.appendChild(i)})}
   }
+  var qr=f.querySelector('[data-qr]');
+  if(qr&&f.id==='invPdf')qr.addEventListener('change',function(){
+    var h=document.querySelector('[data-email-qr]'),t=document.querySelector('[data-email-qr-text]');
+    if(h)h.value=qr.checked?'1':'0';if(t)t.textContent=qr.checked?'Yes':'No';
+  });
   boxes.forEach(function(b){b.addEventListener('change',sync)});
   f.addEventListener('submit',function(e){if(!boxes.some(function(b){return b.checked}))e.preventDefault()});
   sync();

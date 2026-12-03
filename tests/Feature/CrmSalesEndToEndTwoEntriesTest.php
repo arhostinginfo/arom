@@ -759,7 +759,7 @@ class CrmSalesEndToEndTwoEntriesTest extends TestCase
             $h = $render($inv);
             $header = substr($h, strpos($h, 'id="pdf-header"'), strpos($h, '</div>', strpos($h, 'class="meta"')) - strpos($h, 'id="pdf-header"'));
             // (02/12/2026) the seller's details under the title in the header; no Bill from box; Bill to and Ship to
-            $this->assertMatchesRegularExpression('#<div class="ttl">\s*<div class="t">'.($inv->is($cn) ? 'CREDIT NOTE' : 'TAX INVOICE').'</div>\s*</div>\s*<div class="seller">\s*<div class="name">Green Nursery Pvt Ltd</div>\s*<div>Plot 4, MIDC Chakan, Pune 410501</div>\s*<div>GSTIN 27AAACG1234F1Z5 · State Maharashtra \(27\)</div>#', $header);
+            $this->assertMatchesRegularExpression('#<div class="ttl">\s*<div class="t">'.($inv->is($cn) ? 'CREDIT NOTE' : 'TAX INVOICE').'</div>\s*</div>\s*<table class="brand">\s*<tr>\s*<td class="side">[^\n]*</td>\s*<td>\s*<div class="seller">\s*<div class="name">Green Nursery Pvt Ltd</div>\s*<div>Plot 4, MIDC Chakan, Pune 410501</div>\s*<div>GSTIN 27AAACG1234F1Z5 · State Maharashtra \(27\)</div>#', $header);
             $this->assertStringNotContainsString('Place of supply', $h);
             foreach (['PO date', $inv->invoice_no, 'LW/PO/501' === $inv->salesOrder?->po_number ? 'LW/PO/501' : 'CG/WO/77'] as $s) {
                 $this->assertStringContainsString($s, $header, "header: $s");

@@ -101,7 +101,8 @@ class SalesInvoiceController extends Controller
     {
         $this->authorizeUnit($invoice);
         $copies = SalesInvoice::copyNames($request->query('copies'));
-        $pdf = self::invoicePdf($invoice, $copies);
+        // ?qr=1 (03/12/2026): the "QR code" box ticked on the invoice page; without it the PDF has no QR code
+        $pdf = self::invoicePdf($invoice, $copies, $request->boolean('qr'));
         $name = self::pdfName($invoice, $copies);
 
         return $request->boolean('print') ? $pdf->stream($name) : $pdf->download($name);
@@ -111,10 +112,10 @@ class SalesInvoiceController extends Controller
     public function email(Request $request, SalesInvoice $invoice): RedirectResponse
     {
         $this->authorizeUnit($invoice);
-        $data = $request->validate(['email_to' => ['required', 'email', 'max:191'], 'copies' => ['nullable', 'array'], 'copies.*' => ['string']],
+        $data = $request->validate(['email_to' => ['required', 'email', 'max:191'], 'copies' => ['nullable', 'array'], 'copies.*' => ['string'], 'qr' => ['nullable', 'boolean']],
             ['email_to.required' => 'Enter the email address to send the invoice to.', 'email_to.email' => 'Enter a valid email address, for example accounts@customer.com.']);
         $copies = SalesInvoice::copyNames($data['copies'] ?? null);
-        \App\Jobs\SendInvoiceMail::dispatch($invoice->id, $data['email_to'], $copies, $request->user()->id);
+        \App\Jobs\SendInvoiceMail::dispatch($invoice->id, $data['email_to'], $copies, $request->user()->id, (bool) ($data['qr'] ?? false));
         \App\Support\ActivityLogger::log('invoice.emailed', $invoice, 'Emailed '.$invoice->invoice_no.' ('.implode(', ', $copies).') to '.$data['email_to']);
 
         return back()->with('toast', $invoice->invoice_no.' ('.implode(', ', $copies).') is being emailed to '.$data['email_to']);
@@ -133,7 +134,7 @@ class SalesInvoiceController extends Controller
      * marks each copy's first page (#pdf-copy-N); here, after layout, each page gets its copy name at the top right, the
      * invoice no and "Page X of Y" counted within its copy at the bottom right, and each copy's last page the footer line.
      */
-    public static function invoicePdf(SalesInvoice $invoice, array $copies = ['Original']): \Barryvdh\DomPDF\PDF
+    public static function invoicePdf(SalesInvoice $invoice, array $copies = ['Original'], bool $qr = false): \Barryvdh\DomPDF\PDF
     {
         $invoice->load(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']);
         $company = Company::current();
@@ -143,7 +144,7 @@ class SalesInvoiceController extends Controller
         } catch (\Throwable) {
             $logo = null;
         }
-        $pdf = Pdf::loadView('pdf.sales-invoice', ['inv' => $invoice, 'company' => $company, 'logo' => $logo, 'copies' => $copies])
+        $pdf = Pdf::loadView('pdf.sales-invoice', ['inv' => $invoice, 'company' => $company, 'logo' => $logo, 'copies' => $copies, 'withQr' => $qr])
             ->setPaper('a4', 'portrait')->setOption('isFontSubsettingEnabled', true);
         $starts = [];
         $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$starts) {
@@ -185,8 +186,9 @@ class SalesInvoiceController extends Controller
         $h = $canvas->get_height();
         $green = [0.02, 0.37, 0.27];
         $tw = $metrics->getTextWidth($copy, $bold, 9);
-        // the copy name at the top right corner, right-aligned with the page margin (03/12/2026: no box around it)
-        $canvas->text($w - 28 - $tw, 15.5, $copy, $bold, 9, $green);
+        // the copy name at the top right corner, above the header box, right-aligned with the page margin (03/12/2026: no
+        // box around it)
+        $canvas->text($w - 28 - $tw, 7, $copy, $bold, 9, $green);
         $text = $invoice->invoice_no.'  ·  Page '.$page.' of '.$pages;
         $canvas->text($w - 28 - $metrics->getTextWidth($text, $font, 7.5), $h - 22, $text, $font, 7.5, [0.42, 0.45, 0.5]);
         self::drawPdfFooter($canvas, $page, $pages, $invoice, $font, $bold);

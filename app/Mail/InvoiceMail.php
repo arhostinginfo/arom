@@ -16,7 +16,7 @@ class InvoiceMail extends Mailable
 {
     use Queueable;
 
-    public function __construct(public SalesInvoice $invoice, public array $copies)
+    public function __construct(public SalesInvoice $invoice, public array $copies, public bool $qr = false)
     {
     }
 
@@ -32,7 +32,7 @@ class InvoiceMail extends Mailable
 
     public function attachments(): array
     {
-        $pdf = SalesInvoiceController::invoicePdf($this->invoice, $this->copies)->output();
+        $pdf = SalesInvoiceController::invoicePdf($this->invoice, $this->copies, $this->qr)->output();
 
         return [Attachment::fromData(fn () => $pdf, SalesInvoiceController::pdfName($this->invoice, $this->copies))->withMime('application/pdf')];
     }

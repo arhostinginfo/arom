@@ -36,8 +36,10 @@
   $so = $inv->salesOrder;
   $poDate = $so ? (rescue(fn () => $so->customerPo?->po_date, null, false) ?? $so->start_date) : null;
   $partyState = \App\Support\Gst::stateLabel($inv->party?->stateCode());
-  // Sample QR (03/12/2026), right of Ship to: the e-invoice summary fields (App\Support\InvoiceQr). Null without GD.
-  $qr = \App\Support\InvoiceQr::dataUri($inv, $company->billFrom()['gstin'] ?? null);
+  // Sample QR (03/12/2026), in the header at the right, beside the seller's details: the e-invoice summary fields (App\Support\InvoiceQr). Null without GD.
+  // 03/12/2026: only when the "QR code" box is ticked on the invoice page ($withQr); otherwise Bill to and Ship to take the
+  // full width.
+  $qr = ($withQr ?? false) ? \App\Support\InvoiceQr::dataUri($inv, $company->billFrom()['gstin'] ?? null) : null;
   // HSN-wise summary of taxable value and GST, as a tax invoice shows it. (03/11/2026) One row per HSN and rate: parts of
   // one HSN can carry different GST rates (the rate comes from the part), so grouping by HSN alone printed a wrong rate.
   $hsn = $inv->lines->groupBy(fn ($l) => $l->hsn_code.'|'.(float) $l->cgst_rate.'|'.(float) $l->sgst_rate.'|'.(float) $l->igst_rate)->values()->map(fn ($g) => [
@@ -47,7 +49,12 @@
   $lineTax = $inv->lines->sum(fn ($l) => (float) $l->cgst_amount + (float) $l->sgst_amount + (float) $l->igst_amount);
   $gstTotal = (float) $inv->cgst_amount + (float) $inv->sgst_amount + (float) $inv->igst_amount;
   $pfTax = $gstTotal - $lineTax;
-  $roundOff = round((float) $inv->grand_total - (float) $inv->taxable_value - $gstTotal, 2);
+  // PDF config (Admin > Page setup > PDF, 03/12/2026): decimals of the Rate / IGST / Total columns, and the grand total
+  // rounded to the rupee like Tally (Normal / Upward / Downward). Printed only; the saved amounts do not change.
+  $dec = \App\Support\PdfFormat::decimals();
+  $md = fn ($v) => \App\Support\Money::indian($v, $dec);
+  $grand = \App\Support\PdfFormat::grandTotal((float) $inv->grand_total);
+  $roundOff = round($grand - (float) $inv->taxable_value - $gstTotal, 2);
   $bank = array_filter(['Bank' => $company->getAttribute('bank_name'), 'A/c no' => $company->getAttribute('bank_account_no'),
       'IFSC' => $company->getAttribute('bank_ifsc'), 'Branch' => $company->getAttribute('bank_branch')]);
   // The seller (02/12/2026: under the title, in the header): Admin > Masters > Company, its "Bill from" fields first
@@ -61,15 +68,20 @@
   $logoH = $logo ? round($logo['height'] * $logoW / $logo['width'], 1) : 0;
   // Header height: worked out from what it prints, so there is no gap above Bill to (29/11/2026). The centre column is
   // 239pt: about 46 characters a line at 7.6pt (kept low so words that wrap early still fit), 30 for the name at 11pt.
-  // Title box 30pt (+14 when cancelled), the name 15pt a line, 10.5pt a text line, the meta row 42pt (03/12/2026: the
-  // place of supply / supply / unit row is gone).
+  // Title box 30pt (+14 when cancelled); the meta row (03/12/2026: the place of supply / supply / unit row is gone).
   $lines = fn (?string $s, int $per) => $s ? (int) ceil(mb_strlen($s) / $per) : 0;
-  $centre = 30 + ($inv->isCancelled() ? 14 : 0) + 4 + 15 * max(1, $lines($from['name'], 30)) + 10.5 * ($lines($fromAddress, 46) + $lines($fromTax, 46) + $lines($contact, 46));
-  $headerH = (int) ceil(max($centre, $logoH + 4) + 42 + 4);
+  // 03/12/2026: the title box on its own row at the top (outside the seller's box), then one box (outer border only) with
+  // the logo at the left, the seller's details in the centre and the QR (70px = 52.5pt, with its caption about 62pt) at
+  // the right; 8pt of padding inside the box.
+  $ttlH = 30 + ($inv->isCancelled() ? 14 : 0) + 4;
+  // Measured in the PDF (03/12/2026): the name 17pt a line, each other line 12.7pt.
+  $sellerH = 17 * max(1, $lines($from['name'], 30)) + 12.7 * ($lines($fromAddress, 46) + $lines($fromTax, 46) + $lines($contact, 46));
+  // The logo's width / height attributes are px: 0.75pt each. The meta row (invoice no, date, PO) about 36pt with its gap.
+  $headerH = (int) ceil($ttlH + max($sellerH, $logoH * 0.75, $qr ? 62 : 0) + 8 + 36 + 4);
 @endphp
 <style>
   /* The top margin keeps room for the header on every page; the bottom one for the footer line and the page number. */
-  @page{margin:{{ $headerH + 14 }}pt 28pt 50pt 28pt}
+  @page{margin:{{ $headerH + 28 }}pt 28pt 50pt 28pt}
   body{font-family:"DejaVu Sans",sans-serif;font-size:7.6pt;color:#1f2937;line-height:1.3}
   table{width:100%;border-collapse:collapse}
   td,th{vertical-align:top}
@@ -77,9 +89,13 @@
   .c{text-align:center}
   .muted{color:#6b7280}
   #pdf-header{position:fixed;top:-{{ $headerH + 6 }}pt;left:0;right:0;height:{{ $headerH }}pt}
-  .ttl{border:1px solid #065f46;text-align:center;padding:4pt 6pt;margin-bottom:4pt}
+  .ttl{border:1px solid #065f46;text-align:center;padding:4pt 6pt;margin:0 auto 4pt auto;width:230pt}
   .ttl .t{font-size:12pt;font-weight:bold;color:#065f46;letter-spacing:.04em}
   .seller{text-align:center}
+  /* 03/12/2026: the title box above; logo (left) | seller (centre) | QR (right) in one box, outer border only; the copy name is above the title */
+  .brand{border:1px solid #9ca3af}
+  .brand td{padding:4pt;vertical-align:middle}
+  .brand td.side{width:150pt}
   .seller .name{font-size:11pt;font-weight:bold;color:#065f46}
   .meta{margin-top:5pt;border:1px solid #9ca3af}
   .meta td{padding:2.5pt 5pt;border:1px solid #d1d5db;width:25%}
@@ -92,6 +108,9 @@
   .items tr{page-break-inside:avoid}
   .items th{background:#ecfdf5;color:#065f46;font-size:6.6pt;text-transform:uppercase;padding:3pt 2.5pt;border:1px solid #9ca3af}
   .items td{padding:2.5pt;border:1px solid #d1d5db}
+  /* 03/12/2026: the head and every cell centred, except the description (left) */
+  .items th,.items td{text-align:center}
+  .items td.desc{text-align:left}
   .sum th{background:#f3f4f6;font-size:6.6pt;padding:2.5pt;border:1px solid #9ca3af;text-transform:uppercase}
   .sum td{padding:2.5pt;border:1px solid #d1d5db}
   .tot td{padding:2.5pt 5pt;border-bottom:1px solid #e5e7eb}
@@ -106,14 +125,14 @@
 
 {{-- ===== Header: every page (fixed in the top margin). The copy name (top right) is drawn by the controller. ===== --}}
 <div id="pdf-header">
-  <table>
+  <div class="ttl">
+    <div class="t">{{ $title }}</div>
+    @if ($inv->isCancelled())<div class="cancel">CANCELLED</div>@endif
+  </div>
+  <table class="brand">
     <tr>
-      <td style="width:150pt">@if ($logo)<img src="{{ $logo['src'] }}" width="{{ $logoW }}" height="{{ $logoH }}" alt="">@endif</td>
+      <td class="side">@if ($logo)<img src="{{ $logo['src'] }}" width="{{ $logoW }}" height="{{ $logoH }}" alt="">@endif</td>
       <td>
-        <div class="ttl">
-          <div class="t">{{ $title }}</div>
-          @if ($inv->isCancelled())<div class="cancel">CANCELLED</div>@endif
-        </div>
         <div class="seller">
           <div class="name">{{ $from['name'] }}</div>
           @if ($fromAddress)<div>{{ $fromAddress }}</div>@endif
@@ -121,7 +140,7 @@
           @if ($contact)<div class="muted">{{ $contact }}</div>@endif
         </div>
       </td>
-      <td style="width:150pt"></td>
+      <td class="side c">@if ($qr)<img src="{{ $qr }}" width="70" height="70" alt=""><br><span class="muted" style="font-size:6pt">Scan for invoice details</span>@endif</td>
     </tr>
   </table>
   <table class="meta">
@@ -138,7 +157,7 @@
 {{-- ===== First page of each copy: Bill to and Ship to, then transport with reverse charge (02/12/2026) ===== --}}
 <table>
   <tr>
-    <td class="box" style="width:44%">
+    <td class="box" style="width:50%">
       <span class="h">Bill to (recipient)</span>
       <b>{{ $inv->party?->name }}</b>
       @if ($inv->party?->billing_address)<br>{!! nl2br(e($inv->party->billing_address)) !!}@endif
@@ -152,12 +171,9 @@
       @if ($inv->party?->gstin)<br><b>GSTIN</b> {{ $inv->party->gstin }}@endif
       @if ($partyState)<br><b>State</b> {{ $partyState }}@endif
     </td>
-    <td class="box c" style="width:76pt;padding:3pt">
-      @if ($qr)<img src="{{ $qr }}" width="70" height="70" alt=""><br>@endif<span class="muted" style="font-size:6pt">Scan for invoice details</span>
-    </td>
   </tr>
   <tr>
-    <td class="box" colspan="3">
+    <td class="box" colspan="2">
       <span class="h">Transport</span>
       <b>Mode</b> {{ $inv->mode_of_transport ?: '-' }} &nbsp; · &nbsp; <b>Transporter</b> {{ $inv->transporter?->name ?: '-' }} &nbsp; · &nbsp;
       <b>Vehicle no</b> {{ $inv->vehicle_no ?: '-' }} &nbsp; · &nbsp; <b>Distance</b> {{ $inv->distance_km !== null ? rtrim(rtrim((string) $inv->distance_km, '0'), '.').' km' : '-' }}
@@ -187,13 +203,13 @@
     <tr class="ln">
       <td class="c">{{ $l->line_no }}</td>
       {{-- Description, with the part no on the line below (29/11/2026) --}}
-      <td>@if ($l->item?->description){{ $l->item->description }}<br>@endif<span class="muted">Part no:</span> <b>{{ $l->item?->item_no }}</b></td>
+      <td class="desc">@if ($l->item?->description){{ $l->item->description }}<br>@endif<span class="muted">Part no:</span> <b>{{ $l->item?->item_no }}</b></td>
       <td>{{ $l->hsn_code }}</td>
       <td class="r">{{ \App\Support\Money::indian($l->quantity, 3) }}</td>
       <td>{{ $l->item?->uom?->code }}</td>
-      <td class="r">{{ rtrim(rtrim(number_format((float) $l->rate, 4, '.', ''), '0'), '.') }}</td>
-      @if ($inter)<td class="r">{{ $m($l->igst_amount) }}</td>@endif
-      <td class="r">{{ $m($l->total) }}</td>
+      <td class="r">{{ $md($l->rate) }}</td>
+      @if ($inter)<td class="r">{{ $md($l->igst_amount) }}</td>@endif
+      <td class="r">{{ $md($l->total) }}</td>
     </tr>
   @endforeach
   </tbody>
@@ -227,7 +243,7 @@
         @else
           <div class="box">Supply meant for export under LUT without payment of integrated tax.</div>
         @endif
-        <div class="box" style="margin-top:5pt"><b>Amount in words:</b> {{ $cur ? \App\Support\Money::words($inv->grand_total, $cur, 'cents') : \App\Support\Money::words($inv->grand_total) }}</div>
+        <div class="box" style="margin-top:5pt"><b>Amount in words:</b> {{ $cur ? \App\Support\Money::words($grand, $cur, 'cents') : \App\Support\Money::words($grand) }}</div>
         @if ($bank)
           <div class="box" style="margin-top:5pt"><span class="h">Bank details</span>@foreach ($bank as $k => $v)<b>{{ $k }}</b> {{ $v }}@if (! $loop->last) &nbsp;·&nbsp; @endif @endforeach</div>
         @endif
@@ -249,7 +265,7 @@
           @endif
           @if (! $export)<tr><td>Total GST</td><td class="r">{{ $m($gstTotal) }}</td></tr>@endif
           @if (abs($roundOff) > 0.004)<tr><td>Round off</td><td class="r">{{ $m($roundOff) }}</td></tr>@endif
-          <tr class="grand"><td>Grand total</td><td class="r">{{ $cur ? $cur.' ' : '₹' }}{{ $m($inv->grand_total) }}</td></tr>
+          <tr class="grand"><td>Grand total</td><td class="r">{{ $cur ? $cur.' ' : '₹' }}{{ $m($grand) }}</td></tr>
         </table>
         <div class="sign" style="margin-top:8pt">
           For <b>{{ $from['name'] }}</b>

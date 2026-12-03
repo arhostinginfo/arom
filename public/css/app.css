@@ -26,6 +26,8 @@
 .chk{display:inline-flex;align-items:center;gap:8px;padding:7px 12px;border:1px solid var(--border-strong);border-radius:var(--radius-sm);background:var(--surface);font-size:var(--fs-small);cursor:pointer}
 .chk:has(input:checked){border-color:var(--primary-600);background:var(--primary-50);color:var(--primary-700);font-weight:600}
 .chk input{accent-color:var(--primary-600)}
+/* Invoice copy boxes (03/12/2026): a ticked box keeps the same width (no bold), so the bar does not move on a click. */
+[data-copies-form] .chk:has(input:checked){font-weight:inherit}
 .inp.err + .ferr,.segc.err{border-color:var(--error-600)}
 
 /* Permission matrix */

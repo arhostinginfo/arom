@@ -44,6 +44,38 @@
   </div>
 </form>
 
+{{-- PDF config (03/12/2026): applied when an invoice PDF is made; the saved amounts do not change. --}}
+<form method="POST" action="{{ route('admin.page-setup.pdf') }}" id="pdfConfigForm" data-dirty-guard data-saving style="margin-top:16px">
+  @csrf @method('PUT')
+  <div class="sectcard">
+    <div class="sh"><h2 id="pdfHd">PDF</h2></div>
+    <div class="sb" style="padding-top:6px">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 20px">
+        <div class="field">
+          <label for="pdf_decimals">Decimals for Rate, IGST and Total<span class="req">*</span></label>
+          <select class="inp @error('pdf_decimals') err @enderror" id="pdf_decimals" name="pdf_decimals" @disabled(! $canSave)>
+            @foreach (\App\Support\PdfFormat::DECIMAL_CHOICES as $k => $l)<option value="{{ $k }}" @selected((int) old('pdf_decimals', $pdfDecimals) === $k)>{{ $l }}</option>@endforeach
+          </select>
+          <span class="hint txt">The item table's Rate, IGST and Total columns on the tax invoice PDF.</span>
+          @include('partials.ferr', ['name' => 'pdf_decimals'])
+        </div>
+        <div class="field">
+          <label for="pdf_grand_total_rounding">Grand total rounding<span class="req">*</span></label>
+          <select class="inp @error('pdf_grand_total_rounding') err @enderror" id="pdf_grand_total_rounding" name="pdf_grand_total_rounding" @disabled(! $canSave)>
+            @foreach (\App\Support\PdfFormat::ROUNDING_CHOICES as $k => $l)<option value="{{ $k }}" @selected(old('pdf_grand_total_rounding', $pdfRounding) === $k)>{{ $l }}</option>@endforeach
+          </select>
+          <span class="hint txt">As in Tally: the difference prints as a Round off line above the Grand total, and the amount in words follows.</span>
+          @include('partials.ferr', ['name' => 'pdf_grand_total_rounding'])
+        </div>
+      </div>
+      <div class="ruleh" style="margin-top:10px"><svg class="ico"><use href="#i-info"/></svg><span>Applied when a tax invoice, credit note or debit note PDF is made (Print, Download, Email). The amounts saved on the invoice, the invoice page, CSV and reports do not change.</span></div>
+      @if ($canSave)
+        <div class="formfoot" style="margin-top:10px"><span class="sp"></span><button class="btn pri" type="submit"><svg class="ico"><use href="#i-check"/></svg>Submit</button></div>
+      @endif
+    </div>
+  </div>
+</form>
+
 @foreach ($groups as $group => $pages)
   <h2 class="sech" id="ps-{{ \Illuminate\Support\Str::slug($group) }}" style="margin:18px 0 8px;font-size:16px">{{ $group }}</h2>
   <div class="tablecard">

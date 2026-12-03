@@ -156,6 +156,8 @@
         @foreach (\App\Models\SalesInvoice::COPIES as $ck => $cl)
           <label class="chk"><input type="checkbox" name="copies[]" value="{{ $ck }}" data-copy> {{ $cl }}</label>
         @endforeach
+        {{-- 03/12/2026: ticked, the PDF has the QR code beside Ship to; not ticked, no QR code --}}
+        <label class="chk"><input type="checkbox" name="qr" value="1" data-qr> QR code</label>
         <span class="hint txt" data-copy-hint>Tick the copies to print, download or email.</span>
         <span class="sp" style="flex:1"></span>
         <button class="btn pri" type="submit" name="print" value="1" formtarget="_blank" data-needs-copy disabled><svg class="ico"><use href="#i-print"/></svg>Print</button>
@@ -385,6 +387,7 @@
           @foreach (\App\Models\SalesInvoice::COPIES as $ck => $cl)
             <label class="chk"><input type="checkbox" name="copies[]" value="{{ $ck }}" data-copy> {{ $cl }}</label>
           @endforeach
+          <label class="chk"><input type="checkbox" name="qr" value="1" data-qr> QR code</label>
         </div>
         <div class="hint txt" data-copy-hint style="margin-top:8px">Tick at least one copy.</div>
       </div>
@@ -411,6 +414,8 @@
         </div>
         <div class="small muted">Attached: one PDF with the copies ticked: <b data-email-copies>{{ implode(', ', \App\Models\SalesInvoice::copyNames(old('copies'))) }}</b>.</div>
         <div data-email-copy-inputs>@foreach ((array) (old('copies') ?: ['original']) as $ck)<input type="hidden" name="copies[]" value="{{ $ck }}">@endforeach</div>
+        <input type="hidden" name="qr" value="{{ old('qr') ? 1 : 0 }}" data-email-qr>
+        <div class="small muted">QR code: <b data-email-qr-text>{{ old('qr') ? 'Yes' : 'No' }}</b></div>
       </div>
       <div class="mf" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 18px">
         <button class="btn gh" type="button" data-x>Cancel</button>

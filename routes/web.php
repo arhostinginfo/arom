@@ -107,6 +107,7 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::get('page-setup', [PageSetupController::class, 'index'])->name('page-setup.index')->middleware('permission:page-setup.view');
         // Switches for the optional parts of the CRM flow: site visit, BOQ, costing (Sat 14/10/2026).
         Route::put('page-setup-modules', [PageSetupController::class, 'updateModules'])->name('page-setup.modules')->middleware('permission:page-setup.edit');
+        Route::put('page-setup-pdf', [PageSetupController::class, 'updatePdf'])->name('page-setup.pdf')->middleware('permission:page-setup.edit');
         Route::get('page-setup/{page}', [PageSetupController::class, 'edit'])->name('page-setup.edit')->whereIn('page', $pages)->middleware('permission:page-setup.view');
         Route::put('page-setup/{page}', [PageSetupController::class, 'update'])->name('page-setup.update')->whereIn('page', $pages)->middleware('permission:page-setup.edit');
 
