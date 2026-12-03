@@ -49,6 +49,9 @@ class PartyRequest extends FormRequest
                 $out[$f] = $f === 'gstin' ? (strtoupper(preg_replace('/\s+/', '', $v)) ?: null) : ($v === '' ? null : $v);
             }
         }
+        if (array_key_exists('email', $data)) {
+            $out['email'] = mb_strtolower(trim((string) $data['email'])) ?: null;
+        }
         if (array_key_exists('opening_balance', $data)) {
             $out['opening_balance'] = str_replace([',', ' '], '', (string) $data['opening_balance']) ?: null;
         }
@@ -70,6 +73,8 @@ class PartyRequest extends FormRequest
             'billing_address' => ['nullable', 'string', 'max:1000'],
             'shipping_address' => ['nullable', 'string', 'max:1000'],
             'payment_terms' => ['nullable', 'string', 'max:100'],
+            // (02/12/2026) where the tax invoice page's Email button sends the invoice by default
+            'email' => ['nullable', 'email', 'max:191'],
             'opening_balance' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
             'opening_balance_type' => ['nullable', Rule::in(['DR', 'CR'])],
             'currency_id' => ['nullable', 'integer', Rule::exists('currencies', 'id')],
@@ -89,7 +94,7 @@ class PartyRequest extends FormRequest
 
     public static function fieldAttributes(): array
     {
-        return ['gstin' => 'GST no', 'billing_address' => 'billing address', 'shipping_address' => 'shipping address', 'payment_terms' => 'payment terms',
+        return ['gstin' => 'GST no', 'billing_address' => 'billing address', 'shipping_address' => 'shipping address', 'payment_terms' => 'payment terms', 'email' => 'email',
             'opening_balance' => 'opening balance', 'opening_balance_type' => 'DR / CR', 'currency_id' => 'currency'];
     }
 }

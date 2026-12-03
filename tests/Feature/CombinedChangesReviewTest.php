@@ -328,13 +328,14 @@ class CombinedChangesReviewTest extends TestCase
         $n = $p['count'];
         $this->assertGreaterThanOrEqual(3, $n);
         $all = range(1, $n);
-        // header: every page (title, invoice no and date, place of supply); the seller is in the Bill from box of page 1
-        // and the signatory of the last page (29/11/2026)
-        $this->assertSame([1], $this->on($p, 'Survey 12/3'));
-        $this->assertSame([1, $n], $this->on($p, 'Nursery Components Pvt Ltd'));
+        // header: every page (title, the seller's details under it (02/12/2026), invoice no and date, PO; 03/12/2026: no place of supply row)
+        $this->assertSame($all, $this->on($p, 'Survey 12/3'));
+        $this->assertSame($all, $this->on($p, 'Nursery Components Pvt Ltd'));
         $this->assertSame($all, $p['texts']->filter(fn ($x) => $x['text'] === 'TAX INVOICE')->pluck('page')->unique()->values()->all());
-        $this->assertSame($all, $this->on($p, 'Place of supply'));
-        $this->assertSame($all, $this->on($p, 'Original for recipient'));
+        $this->assertSame($all, $this->on($p, 'PO date'));
+        $this->assertSame([], $this->on($p, 'Place of supply'));
+        // the copy name (top right) is drawn by the controller, not in the view (02/12/2026)
+        $this->assertSame([], $this->on($p, 'Original'));
         $this->assertSame($all, $this->on($p, $inv->invoice_no));
         // the item table head repeats; parties and transport only on page 1
         // (29/11/2026: rows are two lines, description and part no, so the totals can take a page of their own)
@@ -362,13 +363,14 @@ class CombinedChangesReviewTest extends TestCase
             $drawn[] = ['y' => $y, 'text' => $text];
         });
         foreach ($all as $page) {
-            \App\Http\Controllers\Sales\SalesInvoiceController::drawPdfFooter($canvas, $page, $n, $inv, Company::current(), 'f', 'b');
+            \App\Http\Controllers\Sales\SalesInvoiceController::drawPdfFooter($canvas, $page, $n, $inv, 'f', 'b');
             if ($page < $n) {
                 $this->assertSame([], $drawn, "no footer on page $page");
             }
         }
         $this->assertSame('This is a computer generated tax invoice.', $drawn[0]['text']);
-        $this->assertStringStartsWith('Nursery Components Pvt Ltd · Survey 12/3', $drawn[1]['text']);
+        // (02/12/2026) no company name, address or contact in the footer: they are under the title
+        $this->assertCount(1, $drawn);
         // the header ends above the body (the @page top margin); the body and the footer line stay apart (A4 842pt less
         // the bottom margin)
         preg_match('/@page\{margin:(\d+)pt 28pt (\d+)pt/', view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => $logo])->render(), $mg);
@@ -385,56 +387,204 @@ class CombinedChangesReviewTest extends TestCase
         $this->assertSame($n, preg_match_all('#/Type\s*/Page[^s]#', $pdf));
     }
 
-    public function test_pdf_layout_of_29_11_title_centred_bill_from_and_bill_to_part_no_under_description(): void
+    public function test_pdf_of_03_12_no_place_of_supply_row_and_a_sample_qr_right_of_ship_to(): void
     {
-        // client, 29/11/2026: title box in the centre; the seller in a Bill from box (not the header) next to Bill to, no
-        // Ship to; no gap above them; CGST / SGST amounts not on each row (rates only); the part no under the description
-        $this->company(['address' => null, 'phone' => null, 'email' => null]);
+        // client, 03/12/2026: the place of supply / supply / unit row is gone; a sample QR (the e-invoice summary fields)
+        // in a box right of Ship to, beside Bill to / Ship to; the transport row runs full width under it
+        $this->company();
+        $party = $this->customer();
+        $a = $this->part($party, 'BRK-2210', 42.5, 'GST 18%', '8708');
+        $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($party, [['item_id' => $a->id, 'quantity' => '10', 'rate' => '']]))->assertSessionHasNoErrors();
+        $inv = SalesInvoice::latest('id')->firstOrFail()->load(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']);
+        $html = view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => null])->render();
+        foreach (['Place of supply', '<b>Supply</b>', '<b>Unit</b>'] as $gone) {
+            $this->assertStringNotContainsString($gone, $html, $gone);
+        }
+        $this->assertSame(1, substr_count(substr($html, strpos($html, 'class="meta"'), strpos($html, '</table>', strpos($html, 'class="meta"')) - strpos($html, 'class="meta"')), '<tr>'));
+        $this->assertMatchesRegularExpression('#<span class="h">Ship to \(consignee\)</span>.*?</td>\s*<td class="box c" style="width:76pt;padding:3pt">\s*<img src="data:image/png;base64,[A-Za-z0-9+/=]+" width="70" height="70" alt=""><br><span class="muted" style="font-size:6pt">Scan for invoice details</span>#s', $html);
+
+        $text = \App\Support\InvoiceQr::text($inv, '27AAACN1234F1Z5');
+        $this->assertSame(implode("
+", ['SellerGstin: 27AAACN1234F1Z5', 'BuyerGstin: 27AABCA1234F1Z5', 'DocNo: '.$inv->invoice_no, 'DocTyp: INV',
+            'DocDt: '.today()->format('d/m/Y'), 'TotInvVal: 501.50', 'ItemCnt: 1', 'MainHsnCode: 8708']), $text);
+        // the transport row runs the full width, under the QR too
+        $this->assertMatchesRegularExpression('#<td class="box" colspan="3">\s*<span class="h">Transport</span>#', $html);
+        // the QR decodes back to that text
+        $uri = \App\Support\InvoiceQr::dataUri($inv, '27AAACN1234F1Z5');
+        $this->assertStringStartsWith('data:image/png;base64,', $uri);
+        $tmp = tempnam(sys_get_temp_dir(), 'qr');
+        file_put_contents($tmp, base64_decode(substr($uri, strlen('data:image/png;base64,'))));
+        $this->assertSame($text, (new \chillerlan\QRCode\QRCode)->readFromFile($tmp)->data);
+        @unlink($tmp);
+
+        // the PDF still renders, the header fits above Bill to
+        $this->actingAs($this->admin())->get("/sales/invoices/{$inv->id}/pdf")->assertOk()->assertHeader('content-type', 'application/pdf');
+    }
+
+    public function test_pdf_layout_of_02_12_seller_under_title_bill_to_ship_to_rate_and_total_only(): void
+    {
+        // client, 02/12/2026: the seller's details under the TAX INVOICE title (header, every page), the logo top left,
+        // the copy name top right (drawn by the controller); Bill to and Ship to; Reverse charge in the transport row;
+        // item rows without taxable value and GST % (IGST amount kept inter-state); the part no under the description
+        $this->company(['address' => "Plot 21, MIDC Chakan\nPune 410501", 'phone' => '020 2345 6789', 'email' => 'accounts@nursery.example']);
         $party = $this->customer();
         $a = $this->part($party, 'BRK-2210', 42.5, 'GST 18%', '8708');
         $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($party, [['item_id' => $a->id, 'quantity' => '10', 'rate' => '']]))->assertSessionHasNoErrors();
         $inv = SalesInvoice::latest('id')->firstOrFail()->load(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']);
         $render = fn () => view('pdf.sales-invoice', ['inv' => $inv, 'company' => Company::current(), 'logo' => null])->render();
         $html = $render();
-        $header = substr($html, strpos($html, 'id="pdf-header"'), strpos($html, 'id="pdf-items"') - strpos($html, 'id="pdf-header"'));
-        $this->assertMatchesRegularExpression('#<td style="width:194pt"></td>\s*<td style="width:150pt">\s*<div class="ttl">#', $html);
-        $this->assertMatchesRegularExpression('#<span class="h">Bill from</span>\s*<b>Nursery Components Pvt Ltd</b>\s*<br><b>GSTIN</b> 27AAACN1234F1Z5\s*<br><b>State</b> Maharashtra \(27\)#', $html);
+        $header = substr($html, strpos($html, 'id="pdf-header"'), strpos($html, 'id="pdf-copy-0"') - strpos($html, 'id="pdf-header"'));
+        $this->assertMatchesRegularExpression('#<div class="ttl">\s*<div class="t">TAX INVOICE</div>\s*</div>\s*<div class="seller">\s*<div class="name">Nursery Components Pvt Ltd</div>\s*<div>Plot 21, MIDC Chakan, Pune 410501</div>\s*<div>GSTIN 27AAACN1234F1Z5 · State Maharashtra \(27\)</div>\s*<div class="muted">PAN AAACN1234F · Ph 020 2345 6789 · accounts@nursery.example</div>#', $header);
+        $this->assertStringNotContainsString('Original for recipient', $html);
+        $this->assertStringNotContainsString('Reverse charge', $header);
+        $this->assertStringNotContainsString('Bill from', $html);
         $this->assertMatchesRegularExpression('#<span class="h">Bill to \(recipient\)</span>\s*<b>Apex Auto Components</b>\s*<br>Gat 12, Chakan<br />\s*Pune\s*<br><b>GSTIN</b> 27AABCA1234F1Z5#', $html);
-        $this->assertStringNotContainsString('Ship to', $html);
-        $this->assertStringNotContainsString('<div class="name">', $header);
+        $this->assertMatchesRegularExpression('#<span class="h">Ship to \(consignee\)</span>\s*<b>Apex Auto Components</b>\s*<br>Gate 2, Chakan, Pune#', $html);
+        $this->assertMatchesRegularExpression('#<b>Distance</b> -\s*&nbsp; · &nbsp; <b>Reverse charge</b> No#', $html);
         $items = substr($html, strpos($html, 'id="pdf-items"'), strpos($html, '</table>', strpos($html, 'id="pdf-items"')) - strpos($html, 'id="pdf-items"'));
-        $this->assertStringContainsString('CGST %', $items);
-        $this->assertStringNotContainsString('>CGST</th>', $items);
-        $this->assertStringNotContainsString('>SGST</th>', $items);
-        $this->assertStringNotContainsString('38.25', $items);
+        foreach (['Taxable value', 'CGST', 'SGST', 'IGST', '%', '425.00', '38.25'] as $gone) {
+            $this->assertStringNotContainsString($gone, $items, $gone);
+        }
         $this->assertStringContainsString('501.50', $items);
         $this->assertMatchesRegularExpression('#Part BRK-2210<br><span class="muted">Part no:</span> <b>BRK-2210</b>#', $items);
-        // the header room fits the header: well under the old fixed 192pt
-        preg_match('/@page\{margin:(\d+)pt/', $html, $mg);
-        $this->assertLessThan(140, (int) $mg[1]);
-        // the totals still carry the GST amounts, unchanged
+        // the HSN summary and the totals keep the taxable value, the rates and the GST amounts, unchanged
+        $this->assertStringContainsString('<td class="r">9</td><td class="r">38.25</td>', $html);
         $this->assertSame(round(425 * 0.09, 2), (float) $inv->cgst_amount);
         $this->assertSame(round(425 * 1.18, 2), (float) $inv->grand_total);
+        // the header room fits the header
+        preg_match('/@page\{margin:(\d+)pt/', $html, $mg);
+        $this->assertLessThan(190, (int) $mg[1]);
 
-        // Bill from set up in Admin > Masters > Company: printed instead of the company's own (and in the signatory)
+        // an inter-state invoice keeps the IGST amount on each row, without the IGST %
+        $far = $this->customer('Chennai Greens', ['gstin' => '33AABCC1234F1Z5']);
+        $b = $this->part($far, 'CG-1', 100, 'GST 12%', '0602');
+        $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($far, [['item_id' => $b->id, 'quantity' => '3', 'rate' => '']]))->assertSessionHasNoErrors();
+        $igst = SalesInvoice::latest('id')->firstOrFail()->load(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']);
+        $h = view('pdf.sales-invoice', ['inv' => $igst, 'company' => Company::current(), 'logo' => null])->render();
+        $rows = substr($h, strpos($h, 'id="pdf-items"'), strpos($h, '</table>', strpos($h, 'id="pdf-items"')) - strpos($h, 'id="pdf-items"'));
+        $this->assertStringContainsString('>IGST</th>', $rows);
+        $this->assertStringNotContainsString('IGST %', $rows);
+        $this->assertStringContainsString('<td class="r">36.00</td>', $rows);
+
+        // Bill from set up in Admin > Masters > Company: printed under the title instead of the company's own
         $payload = ['name' => 'Nursery Components Pvt Ltd', 'gstin' => '27AAACN1234F1Z5', 'bill_from_name' => 'Nursery Plants (Chakan unit)',
             'bill_from_address' => "Gat 5, Chakan\nPune 410501", 'bill_from_gstin' => '27aabcn9999f1z2'];
         $this->actingAs($this->admin())->put('/admin/masters/company', $payload)->assertSessionHasNoErrors();
         $c = Company::current();
-        $this->assertSame('27AABCN9999F1Z2', $c->bill_from_gstin);
         $this->assertSame(['name' => 'Nursery Plants (Chakan unit)', 'address' => "Gat 5, Chakan\nPune 410501", 'gstin' => '27AABCN9999F1Z2', 'state' => 'Maharashtra (27)'], $c->billFrom());
         $html = $render();
-        $this->assertMatchesRegularExpression('#<b>Nursery Plants \(Chakan unit\)</b>\s*<br>Gat 5, Chakan<br />\s*Pune 410501\s*<br><b>GSTIN</b> 27AABCN9999F1Z2#', $html);
+        $this->assertMatchesRegularExpression('#<div class="name">Nursery Plants \(Chakan unit\)</div>\s*<div>Gat 5, Chakan, Pune 410501</div>\s*<div>GSTIN 27AABCN9999F1Z2 · State Maharashtra \(27\)</div>#', $html);
         $this->assertStringContainsString('For <b>Nursery Plants (Chakan unit)</b>', $html);
         $this->assertStringNotContainsString('Nursery Components Pvt Ltd', $html);
         // GST is worked out from the company's state, so a Bill from GSTIN of another state is refused
         $this->actingAs($this->admin())->from('/admin/masters/company')->put('/admin/masters/company', ['bill_from_gstin' => '33AABCN9999F1Z2'] + $payload)
             ->assertSessionHasErrors(['bill_from_gstin' => 'The Bill from GSTIN must be of the same state as the company GSTIN (27): GST on invoices is worked out from the company\'s state.']);
-        $this->assertSame('27AABCN9999F1Z2', Company::current()->bill_from_gstin);
         // blank again: the company's own
         $this->actingAs($this->admin())->put('/admin/masters/company', ['bill_from_name' => '', 'bill_from_address' => '', 'bill_from_gstin' => ''] + $payload)->assertSessionHasNoErrors();
         $this->assertSame('Nursery Components Pvt Ltd', Company::current()->billFrom()['name']);
-        $this->assertStringContainsString('Bill from (tax invoice)', $this->actingAs($this->admin())->get('/admin/masters/company')->getContent());
+    }
+
+    public function test_pdf_copies_print_download_and_email_of_02_12(): void
+    {
+        $this->company();
+        $party = $this->customer('Apex Auto Components', ['email' => 'accounts@apex.example']);
+        $a = $this->part($party, 'BRK-2210', 42.5, 'GST 18%', '8708');
+        $this->actingAs($this->admin())->post('/sales/invoices', $this->invoicePayload($party, [['item_id' => $a->id, 'quantity' => '10', 'rate' => '']]))->assertSessionHasNoErrors();
+        $inv = SalesInvoice::latest('id')->firstOrFail();
+        $base = "/sales/invoices/{$inv->id}/pdf";
+        $pages = fn (string $pdf) => preg_match_all('#/Type\s*/Page[^s]#', $pdf);
+        $file = str_replace('/', '-', $inv->invoice_no);
+
+        // the copy names: ticked keys in a fixed order; Original when none (or none known) is ticked
+        $this->assertSame(['Original'], SalesInvoice::copyNames(null));
+        $this->assertSame(['Original'], SalesInvoice::copyNames(['bogus']));
+        $this->assertSame(['Original', 'Triplicate', 'Extra Copy'], SalesInvoice::copyNames(['extra', 'original', 'triplicate']));
+
+        // Download: the Original by default; one set of pages per ticked copy
+        $one = $this->actingAs($this->sales())->get($base);
+        $one->assertOk()->assertHeader('content-disposition', 'attachment; filename='.$file.'.pdf');
+        $n = $pages($one->getContent());
+        $all = $this->actingAs($this->sales())->get($base.'?'.http_build_query(['copies' => array_keys(SalesInvoice::COPIES)]));
+        $all->assertOk()->assertHeader('content-disposition', 'attachment; filename='.$file.'-copies.pdf');
+        $this->assertSame(5 * $n, $pages($all->getContent()));
+        $this->actingAs($this->sales())->get($base.'?copies[]=duplicate')->assertHeader('content-disposition', 'attachment; filename='.$file.'-duplicate.pdf');
+        // Print: the same PDF, opened in the browser
+        $this->actingAs($this->sales())->get($base.'?print=1&copies[]=original&copies[]=duplicate')->assertOk()
+            ->assertHeader('content-disposition', 'inline; filename='.$file.'-copies.pdf');
+
+        // each page: its copy name in the top right corner, "Page X of Y" within its copy, the footer on the copy's last page
+        $drawn = [];
+        $canvas = \Mockery::mock(\Dompdf\Canvas::class);
+        $canvas->shouldReceive('get_width')->andReturn(595.28);
+        $canvas->shouldReceive('get_height')->andReturn(841.89);
+        $canvas->shouldReceive('line');
+        $canvas->shouldNotReceive('rectangle'); // 03/12/2026: the copy name has no box
+        $canvas->shouldReceive('text')->andReturnUsing(function ($x, $y, $text) use (&$drawn) {
+            $drawn[] = $text;
+        });
+        $metrics = \Mockery::mock();
+        $metrics->shouldReceive('getTextWidth')->andReturn(40.0);
+        SalesInvoiceController::drawPdfPage($canvas, 1, 2, 'Duplicate', $inv, 'f', 'b', $metrics);
+        $this->assertSame(['Duplicate', $inv->invoice_no.'  ·  Page 1 of 2'], $drawn);
+        $drawn = [];
+        SalesInvoiceController::drawPdfPage($canvas, 2, 2, 'Duplicate', $inv, 'f', 'b', $metrics);
+        $this->assertSame(['Duplicate', $inv->invoice_no.'  ·  Page 2 of 2', 'This is a computer generated tax invoice.'], $drawn);
+
+        // the invoice page: the copies to tick, Print / Download / Email, and the Email pop-up with the party's email
+        $page = $this->actingAs($this->admin())->get("/sales/invoices/{$inv->id}")->assertOk()->getContent();
+        foreach (SalesInvoice::COPIES as $k => $label) {
+            $this->assertStringContainsString('value="'.$k.'" data-copy', $page);
+        }
+        // 03/12/2026: nothing ticked to start with; Print / Download / Email are off until a copy is ticked
+        $this->assertStringNotContainsString('data-copy checked', $page);
+        $this->assertSame(5, substr_count($page, 'data-needs-copy disabled'));
+        // the header Generate PDF button opens the copy picker (no direct link to the PDF)
+        $this->assertStringContainsString('data-open="#pdfLayer" aria-label="Generate PDF"', $page);
+        $this->assertStringNotContainsString('href="'.route('sales.invoices.pdf', $inv).'"', $page);
+        $picker = substr($page, strpos($page, 'id="pdfLayer"'), 3000);
+        $this->assertStringContainsString('action="'.route('sales.invoices.pdf', $inv).'"', $picker);
+        foreach (SalesInvoice::COPIES as $k => $label) {
+            $this->assertStringContainsString('value="'.$k.'" data-copy> '.$label, $picker);
+        }
+        $this->assertStringContainsString('formtarget="_blank" data-needs-copy disabled><svg class="ico"><use href="#i-print"/></svg>Print</button>', $page);
+        $this->assertStringContainsString('Download</button>', $page);
+        $this->assertStringContainsString('data-open="#emailLayer"', $page);
+        $this->assertMatchesRegularExpression('#id="email_to" name="email_to" value="accounts@apex.example"#', $page);
+        $this->assertStringContainsString('Submit</button>', substr($page, strpos($page, 'id="emailLayer"')));
+
+        // Email: the ticked copies to the address in the pop-up, on the queue; logged
+        \Illuminate\Support\Facades\Queue::fake();
+        $this->actingAs($this->admin())->from("/sales/invoices/{$inv->id}")->post("/sales/invoices/{$inv->id}/email", ['email_to' => ''])->assertSessionHasErrors(['email_to' => 'Enter the email address to send the invoice to.']);
+        $this->actingAs($this->admin())->from("/sales/invoices/{$inv->id}")->post("/sales/invoices/{$inv->id}/email", ['email_to' => 'not-an-email'])->assertSessionHasErrors('email_to');
+        \Illuminate\Support\Facades\Queue::assertNothingPushed();
+        $this->actingAs($this->admin())->from("/sales/invoices/{$inv->id}")->post("/sales/invoices/{$inv->id}/email", ['email_to' => 'accounts@apex.example', 'copies' => ['original', 'duplicate']])
+            ->assertRedirect("/sales/invoices/{$inv->id}")->assertSessionHas('toast', $inv->invoice_no.' (Original, Duplicate) is being emailed to accounts@apex.example');
+        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\SendInvoiceMail::class, fn ($j) => $j->invoiceId === $inv->id && $j->to === 'accounts@apex.example' && $j->copies === ['Original', 'Duplicate']);
+        $this->assertDatabaseHas('activity_logs', ['action' => 'invoice.emailed']);
+        // the job sends one email with the PDF attached
+        \Illuminate\Support\Facades\Mail::fake();
+        (new \App\Jobs\SendInvoiceMail($inv->id, 'accounts@apex.example', ['Original', 'Duplicate'], $this->admin()->id))->handle();
+        \Illuminate\Support\Facades\Mail::assertSent(\App\Mail\InvoiceMail::class, function ($m) use ($inv, $file) {
+            $att = $m->attachments();
+
+            return $m->hasTo('accounts@apex.example') && count($att) === 1 && $m->copies === ['Original', 'Duplicate']
+                && str_contains($m->envelope()->subject, $inv->invoice_no) && str_contains(view($m->content()->text, ['invoice' => $inv, 'copies' => $m->copies, 'seller' => 'X'])->render(), 'Dear Apex Auto Components');
+        });
+        $this->assertSame($file.'-copies.pdf', SalesInvoiceController::pdfName($inv, ['Original', 'Duplicate']));
+        // a Sales user with view only: no Email button, and the email is refused
+        $viewer = User::create(['name' => 'Viewer', 'email' => 'viewer@company.example', 'mobile' => '9822000911', 'password' => 'Secret2026', 'status' => 'Active']);
+        $viewer->givePermissionTo('tax-invoice.view');
+        $viewer->units()->sync([Unit::first()->id]);
+        $this->assertStringNotContainsString('data-open="#emailLayer"', $this->actingAs($viewer)->get("/sales/invoices/{$inv->id}")->getContent());
+        $this->actingAs($viewer)->post("/sales/invoices/{$inv->id}/email", ['email_to' => 'x@y.example'])->assertForbidden();
+    }
+
+    public function test_party_master_email_of_02_12(): void
+    {
+        $this->actingAs($this->admin())->post('/admin/masters/parties', ['name' => 'Mail Party', 'type' => 'Customer', 'billing_address' => 'Pune', 'status' => 'Active', 'email' => ' Accounts@Mail.example '])->assertSessionHasNoErrors();
+        $this->assertSame('accounts@mail.example', Party::where('name', 'Mail Party')->value('email'));
+        $this->actingAs($this->admin())->from('/admin/masters/parties/create')->post('/admin/masters/parties', ['name' => 'Bad Mail', 'type' => 'Customer', 'billing_address' => 'Pune', 'status' => 'Active', 'email' => 'nope'])->assertSessionHasErrors('email');
+        $this->assertStringContainsString('id="email" name="email" type="email"', $this->actingAs($this->admin())->get('/admin/masters/parties/create')->getContent());
     }
 
     public function test_pdf_totals_never_overlap_the_items_whatever_the_number_of_lines(): void
@@ -449,7 +599,7 @@ class CombinedChangesReviewTest extends TestCase
             $p = $this->pages(SalesInvoice::latest('id')->firstOrFail());
             $n = $p['count'];
             $this->assertSame([$n], $this->on($p, 'Grand total'), "$count lines");
-            $this->assertSame(range(1, $n), $this->on($p, 'Place of supply'), "$count lines: header on every page");
+            $this->assertSame(range(1, $n), $this->on($p, 'PO date'), "$count lines: header on every page");
             // the HSN cell of each item row, plus the one row of the HSN summary (the lowest)
             $hsn = $p['texts']->filter(fn ($x) => $x['text'] === '8708')->sortBy(fn ($x) => [$x['page'], $x['y']])->values();
             $this->assertSame($count + 1, $hsn->count(), "$count lines");
@@ -528,7 +678,9 @@ class CombinedChangesReviewTest extends TestCase
         $html = view('pdf.sales-invoice', ['inv' => $invoices['export']->fresh(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']), 'company' => Company::current(), 'logo' => null])->render();
         $this->assertStringContainsString('Not applicable (export)', $html);
         $this->assertStringContainsString('Nil (LUT)', $html);
-        $this->assertStringNotContainsString('<img', $html);
+        // no logo; the only image is the sample QR (03/12/2026)
+        $this->assertSame(1, substr_count($html, '<img'));
+        $this->assertStringContainsString('<img src="data:image/png;base64,', $html);
     }
 
     // ---- 5. Shared Sales page: links, not dead buttons; the Import dialog still opens ----
@@ -556,7 +708,8 @@ class CombinedChangesReviewTest extends TestCase
                 $this->assertStringContainsString('<a class="btn iob iob-csv" href="'.route('sales.invoices.export').'"', $html, $url);
             }
         }
-        $this->assertStringContainsString('<a class="btn iob iob-pdf" href="'.route('sales.invoices.pdf', $inv).'"', $this->actingAs($this->sales())->get("/sales/invoices/{$inv->id}")->getContent());
+        // 03/12/2026: Generate PDF opens the copy picker first
+        $this->assertStringContainsString('<button class="btn iob iob-pdf" type="button" data-open="#pdfLayer" aria-label="Generate PDF"', $this->actingAs($this->sales())->get("/sales/invoices/{$inv->id}")->getContent());
     }
 
     // ---- 6. Merge damage: encoding, leftovers, radio groups ----

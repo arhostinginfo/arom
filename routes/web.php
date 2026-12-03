@@ -248,6 +248,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::post('invoices', [SalesInvoiceController::class, 'store'])->name('invoices.store')->middleware('permission:tax-invoice.add');
         Route::get('invoices/{invoice}', [SalesInvoiceController::class, 'show'])->name('invoices.show')->middleware('permission:tax-invoice.view');
         Route::get('invoices/{invoice}/pdf', [SalesInvoiceController::class, 'pdf'])->name('invoices.pdf')->middleware(['permission:tax-invoice.view', 'throttle:downloads']);
+        // Email the ticked copies to the party (02/12/2026)
+        Route::post('invoices/{invoice}/email', [SalesInvoiceController::class, 'email'])->name('invoices.email')->middleware(['permission:tax-invoice.edit', 'throttle:downloads']);
         Route::put('invoices/{invoice}', [SalesInvoiceController::class, 'update'])->name('invoices.update')->middleware('permission:tax-invoice.edit');
         // Delete = cancel: the number stays in the series (D16, C12).
         Route::post('invoices/{invoice}/cancel', [SalesInvoiceController::class, 'cancel'])->name('invoices.cancel')->middleware('permission:tax-invoice.delete');

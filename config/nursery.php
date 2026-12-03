@@ -455,6 +455,7 @@ return [
                 'billing_address' => ['label' => 'Billing address', 'required' => true],
                 'shipping_address' => ['label' => 'Shipping address', 'required' => false],
                 'payment_terms' => ['label' => 'Payment terms', 'required' => false],
+                'email' => ['label' => 'Email', 'required' => false],
                 'opening' => ['label' => 'Opening balance and DR / CR', 'required' => false, 'inputs' => ['opening_balance', 'opening_balance_type']],
                 'currency_id' => ['label' => 'Currency', 'required' => false],
                 'status' => ['label' => 'Status', 'required' => true, 'fixed' => true],

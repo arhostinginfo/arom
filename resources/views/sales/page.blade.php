@@ -23,7 +23,8 @@
   $invButtons = array_values(array_filter([
     ['href' => route('sales.invoices.list'), 'icon' => 'list', 'label' => 'Invoice list', 'nav' => true],
     ['href' => route('sales.invoices.export'), 'icon' => 'download', 'label' => 'Download CSV', 'kind' => 'csv'],
-    $inv->exists ? ['href' => route('sales.invoices.pdf', $inv), 'icon' => 'file', 'label' => 'Generate PDF', 'kind' => 'pdf'] : null,
+    // 03/12/2026: opens the copy picker first; only the copies ticked there are made.
+    $inv->exists ? ['open' => '#pdfLayer', 'icon' => 'file', 'label' => 'Generate PDF', 'kind' => 'pdf'] : null,
   ]));
   // Lines: after a failed save the rows as typed (they are posted as one JSON field, UX review M4), otherwise the saved ones.
   $typed = function (string $form) {
@@ -143,6 +144,24 @@
       <div class="alert info"><svg class="ico"><use href="#i-lock"/></svg><span>{{ $inv->invoice_no }} is cancelled{{ $inv->cancel_reason ? ': '.$inv->cancel_reason : '' }}. Its number stays in the series; it is left out of reports.</span></div>
     @elseif (! $invCanSave && $inv->exists)
       <div class="alert info"><svg class="ico"><use href="#i-lock"/></svg><span>You can view this invoice. Your role cannot change invoices.</span></div>
+    @endif
+
+    {{-- Invoice copies and operations (02/12/2026): tick the copies (each a full set of pages, its name at the top right),
+         then Print (opens the PDF in the browser), Download, or Email (to the party's email, in a pop-up). 03/12/2026: no
+         copy is ticked to start with, and the buttons stay off until one is, so only the copies chosen are made; the bar is at
+         the top of the invoice, above its details (as in the client's reference screen). --}}
+    @if ($inv->exists)
+      <form id="invPdf" method="GET" action="{{ route('sales.invoices.pdf', $inv) }}" data-copies-form style="display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 16px;margin-bottom:16px;border:1px solid var(--border-default,#e5e7eb);border-radius:10px;background:var(--surface-raised,#fff)">
+        <b class="small">Copies</b>
+        @foreach (\App\Models\SalesInvoice::COPIES as $ck => $cl)
+          <label class="chk"><input type="checkbox" name="copies[]" value="{{ $ck }}" data-copy> {{ $cl }}</label>
+        @endforeach
+        <span class="hint txt" data-copy-hint>Tick the copies to print, download or email.</span>
+        <span class="sp" style="flex:1"></span>
+        <button class="btn pri" type="submit" name="print" value="1" formtarget="_blank" data-needs-copy disabled><svg class="ico"><use href="#i-print"/></svg>Print</button>
+        <button class="btn sec" type="submit" data-needs-copy disabled><svg class="ico"><use href="#i-download"/></svg>Download</button>
+        @can('tax-invoice.edit')<button class="btn sec" type="button" data-open="#emailLayer" data-needs-copy disabled><svg class="ico"><use href="#i-mail"/></svg>Email</button>@endcan
+      </form>
     @endif
 
     <form method="POST" action="{{ $invNew ? route('sales.invoices.store') : route('sales.invoices.update', $inv) }}" novalidate id="invoiceForm" data-dirty-guard data-saving data-lines-form="#invLines" data-supply="{{ $invSupply }}" data-currency="{{ $invCurrency }}" data-type="{{ $invType }}">
@@ -311,7 +330,7 @@
           <button class="btn sec" type="button" data-open="#cancelLayer" style="color:var(--error-700)"><svg class="ico"><use href="#i-x"/></svg>Cancel {{ strtolower($invTitle) }}</button>
         @endif
         <span class="sp"></span>
-        @if ($inv->exists)@include('partials.iobtn', ['kind' => 'pdf', 'label' => 'Generate PDF', 'href' => route('sales.invoices.pdf', $inv), 'open' => null])@elseif ($invCanSave)<span class="hint txt" id="invPdfLater">Save the invoice to generate its PDF.</span>@endif
+        @if (! $inv->exists && $invCanSave)<span class="hint txt" id="invPdfLater">Save the invoice to print, download or email its PDF.</span>@endif
         @if ($invCanSave)<button class="btn pri" type="submit"><svg class="ico"><use href="#i-check"/></svg>{{ $invNew ? 'Save '.strtolower($invTitle) : 'Save changes' }}</button>@endif
       </div>
     </form>
@@ -350,6 +369,52 @@
       <div class="mf" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 18px">
         <button class="btn gh" type="button" data-x>Keep invoice</button>
         <button class="btn pri" type="submit" style="background:var(--error-600)">Cancel invoice</button>
+      </div>
+    </form>
+  </div>
+@endif
+@if ($inv->exists)
+  {{-- Generate PDF (header button, 03/12/2026): tick the copies first; only those are made. --}}
+  <div class="overlay" id="pdfLayer" hidden>
+    <div class="scrim" data-x></div>
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="pdfT" method="GET" action="{{ route('sales.invoices.pdf', $inv) }}" data-copies-form>
+      <div class="mh"><h3 id="pdfT">Generate PDF of {{ $inv->invoice_no }}</h3></div>
+      <div class="mb">
+        <div class="small" style="margin-bottom:8px">Tick the copies to make. Each copy is a full set of pages with its name at the top right.</div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px 14px">
+          @foreach (\App\Models\SalesInvoice::COPIES as $ck => $cl)
+            <label class="chk"><input type="checkbox" name="copies[]" value="{{ $ck }}" data-copy> {{ $cl }}</label>
+          @endforeach
+        </div>
+        <div class="hint txt" data-copy-hint style="margin-top:8px">Tick at least one copy.</div>
+      </div>
+      <div class="mf" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 18px">
+        <button class="btn gh" type="button" data-x>Cancel</button>
+        <button class="btn sec" type="submit" name="print" value="1" formtarget="_blank" data-needs-copy disabled><svg class="ico"><use href="#i-print"/></svg>Print</button>
+        <button class="btn pri" type="submit" data-needs-copy disabled><svg class="ico"><use href="#i-download"/></svg>Download</button>
+      </div>
+    </form>
+  </div>
+@endif
+@if ($inv->exists && $u->can('tax-invoice.edit'))
+  <div class="overlay" id="emailLayer" hidden @if ($errors->has('email_to')) data-autoopen @endif>
+    <div class="scrim" data-x></div>
+    <form class="modal" role="dialog" aria-modal="true" aria-labelledby="emailT" method="POST" action="{{ route('sales.invoices.email', $inv) }}" data-saving>
+      @csrf
+      <div class="mh"><h3 id="emailT">Email {{ $inv->invoice_no }}</h3></div>
+      <div class="mb">
+        <div class="field">
+          <label for="email_to">To<span class="req">*</span></label>
+          <input class="inp @error('email_to') err @enderror" type="email" inputmode="email" id="email_to" name="email_to" value="{{ old('email_to', $inv->party?->email) }}" maxlength="191" required>
+          <span class="hint txt">@if ($inv->party?->email)The party's email from the Party master; you can change it for this email.@else{{ $inv->party?->name }} has no email in the Party master: type one here, or add it in Admin › Masters › Party.@endif</span>
+          @include('partials.ferr', ['name' => 'email_to'])
+        </div>
+        <div class="small muted">Attached: one PDF with the copies ticked: <b data-email-copies>{{ implode(', ', \App\Models\SalesInvoice::copyNames(old('copies'))) }}</b>.</div>
+        <div data-email-copy-inputs>@foreach ((array) (old('copies') ?: ['original']) as $ck)<input type="hidden" name="copies[]" value="{{ $ck }}">@endforeach</div>
+      </div>
+      <div class="mf" style="display:flex;gap:8px;justify-content:flex-end;padding:12px 20px 18px">
+        <button class="btn gh" type="button" data-x>Cancel</button>
+        <button class="btn pri" type="submit"><svg class="ico"><use href="#i-mail"/></svg>Submit</button>
       </div>
     </form>
   </div>

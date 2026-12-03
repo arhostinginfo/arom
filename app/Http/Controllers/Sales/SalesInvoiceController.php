@@ -93,19 +93,47 @@ class SalesInvoiceController extends Controller
     }
 
     /**
-     * Generate PDF: a standard GST tax invoice (02/11/2026). The header (company, invoice no, date, PO) and the footer repeat
-     * on every page, the item table's head repeats, and the totals, HSN summary, bank details and signatory print once,
-     * on the last page. "Page X of Y" is drawn on each page after layout, when the page count is known.
+     * The invoice PDF (02/11/2026): a standard GST tax invoice. Print / Download (02/12/2026): ?copies[]=original&... picks
+     * the copies (Original when none), each a full set of pages; ?print=1 opens it in the browser to print, otherwise it
+     * downloads.
      */
-    public function pdf(SalesInvoice $invoice): Response
+    public function pdf(Request $request, SalesInvoice $invoice): Response
     {
         $this->authorizeUnit($invoice);
+        $copies = SalesInvoice::copyNames($request->query('copies'));
+        $pdf = self::invoicePdf($invoice, $copies);
+        $name = self::pdfName($invoice, $copies);
 
-        return self::invoicePdf($invoice)->download(str_replace('/', '-', $invoice->invoice_no).'.pdf');
+        return $request->boolean('print') ? $pdf->stream($name) : $pdf->download($name);
     }
 
-    /** The rendered invoice PDF (also used by the tests and the sample PDF). */
-    public static function invoicePdf(SalesInvoice $invoice): \Barryvdh\DomPDF\PDF
+    /** Email (02/12/2026): the ticked copies as one PDF, to the address in the pop-up (the party's email by default). */
+    public function email(Request $request, SalesInvoice $invoice): RedirectResponse
+    {
+        $this->authorizeUnit($invoice);
+        $data = $request->validate(['email_to' => ['required', 'email', 'max:191'], 'copies' => ['nullable', 'array'], 'copies.*' => ['string']],
+            ['email_to.required' => 'Enter the email address to send the invoice to.', 'email_to.email' => 'Enter a valid email address, for example accounts@customer.com.']);
+        $copies = SalesInvoice::copyNames($data['copies'] ?? null);
+        \App\Jobs\SendInvoiceMail::dispatch($invoice->id, $data['email_to'], $copies, $request->user()->id);
+        \App\Support\ActivityLogger::log('invoice.emailed', $invoice, 'Emailed '.$invoice->invoice_no.' ('.implode(', ', $copies).') to '.$data['email_to']);
+
+        return back()->with('toast', $invoice->invoice_no.' ('.implode(', ', $copies).') is being emailed to '.$data['email_to']);
+    }
+
+    /** The PDF file name: the invoice no, plus the copy when only one is printed and it is not the Original. */
+    public static function pdfName(SalesInvoice $invoice, array $copies): string
+    {
+        $suffix = count($copies) === 1 && $copies[0] !== SalesInvoice::COPIES['original'] ? '-'.Str::slug($copies[0]) : (count($copies) > 1 ? '-copies' : '');
+
+        return str_replace('/', '-', $invoice->invoice_no).$suffix.'.pdf';
+    }
+
+    /**
+     * The rendered invoice PDF (also used by the email, the tests and the sample PDF). One set of pages per copy: the view
+     * marks each copy's first page (#pdf-copy-N); here, after layout, each page gets its copy name at the top right, the
+     * invoice no and "Page X of Y" counted within its copy at the bottom right, and each copy's last page the footer line.
+     */
+    public static function invoicePdf(SalesInvoice $invoice, array $copies = ['Original']): \Barryvdh\DomPDF\PDF
     {
         $invoice->load(['lines.item.uom', 'party', 'salesOrder', 'transporter', 'currency', 'unit']);
         $company = Company::current();
@@ -115,46 +143,65 @@ class SalesInvoiceController extends Controller
         } catch (\Throwable) {
             $logo = null;
         }
-        $pdf = Pdf::loadView('pdf.sales-invoice', ['inv' => $invoice, 'company' => $company, 'logo' => $logo])
+        $pdf = Pdf::loadView('pdf.sales-invoice', ['inv' => $invoice, 'company' => $company, 'logo' => $logo, 'copies' => $copies])
             ->setPaper('a4', 'portrait')->setOption('isFontSubsettingEnabled', true);
+        $starts = [];
+        $pdf->getDomPDF()->setCallbacks([['event' => 'end_frame', 'f' => function ($frame, $canvas) use (&$starts) {
+            $node = $frame->get_node();
+            if ($node->nodeName === 'div' && preg_match('/^pdf-copy-(\d+)$/', (string) $node->getAttribute('id'), $mt) && ! isset($starts[(int) $mt[1]])) {
+                $starts[(int) $mt[1]] = $canvas->get_page_number();
+            }
+        }]]);
         $pdf->render();
         $dompdf = $pdf->getDomPDF();
-        $canvas = $dompdf->getCanvas();
-        $font = $dompdf->getFontMetrics()->getFont('DejaVu Sans');
-        $w = $canvas->get_width();
-        $h = $canvas->get_height();
         $metrics = $dompdf->getFontMetrics();
+        $font = $metrics->getFont('DejaVu Sans');
         $bold = $metrics->getFont('DejaVu Sans', 'bold');
-        // (11/11/2026) The header prints on page 1 only (in the view) and the footer on the last page only. dompdf repeats
-        // a fixed element on every page, so the footer is drawn here.
-        $canvas->page_script(fn (int $page, int $pages, Canvas $c) => self::drawPdfFooter($c, $page, $pages, $invoice, $company, $font, $bold));
-        // Bottom right of every page: the invoice no and "Page X of Y", so the pages after the first are identified.
-        $text = $invoice->invoice_no.'  ·  Page {PAGE_NUM} of {PAGE_COUNT}';
-        $canvas->page_text($w - 28 - $metrics->getTextWidth($invoice->invoice_no.'  ·  Page 99 of 99', $font, 7.5),
-            $h - 22, $text, $font, 7.5, [0.42, 0.45, 0.5]);
+        ksort($starts);
+        $starts = array_values($starts) ?: [1];
+        $dompdf->getCanvas()->page_script(function (int $page, int $pages, Canvas $c) use ($starts, $copies, $invoice, $font, $bold, $metrics) {
+            $k = 0;
+            foreach ($starts as $i => $first) {
+                if ($first <= $page) {
+                    $k = $i;
+                }
+            }
+            $first = $starts[$k];
+            $last = ($starts[$k + 1] ?? $pages + 1) - 1;
+            self::drawPdfPage($c, $page - $first + 1, $last - $first + 1, $copies[$k] ?? $copies[0], $invoice, $font, $bold, $metrics);
+        });
 
         return $pdf;
     }
 
-    /** The invoice PDF footer, in the 50 pt bottom margin of the last page only (A4: 595 x 842 pt). */
-    public static function drawPdfFooter(Canvas $canvas, int $page, int $pages, SalesInvoice $invoice, Company $company, string $font, string $bold): void
+    /**
+     * What is drawn on each page of a copy (A4: 595 x 842 pt): the copy name in a box at the top right corner; the
+     * invoice no and "Page X of Y" (within the copy) at the bottom right; on the copy's last page, the footer line
+     * (02/12/2026: the company name and address are no longer in the footer; they are under the title).
+     */
+    public static function drawPdfPage(Canvas $canvas, int $page, int $pages, string $copy, SalesInvoice $invoice, string $font, string $bold, $metrics): void
+    {
+        $w = $canvas->get_width();
+        $h = $canvas->get_height();
+        $green = [0.02, 0.37, 0.27];
+        $tw = $metrics->getTextWidth($copy, $bold, 9);
+        // the copy name at the top right corner, right-aligned with the page margin (03/12/2026: no box around it)
+        $canvas->text($w - 28 - $tw, 15.5, $copy, $bold, 9, $green);
+        $text = $invoice->invoice_no.'  ·  Page '.$page.' of '.$pages;
+        $canvas->text($w - 28 - $metrics->getTextWidth($text, $font, 7.5), $h - 22, $text, $font, 7.5, [0.42, 0.45, 0.5]);
+        self::drawPdfFooter($canvas, $page, $pages, $invoice, $font, $bold);
+    }
+
+    /** The footer line, in the 50 pt bottom margin of a copy's last page only. */
+    public static function drawPdfFooter(Canvas $canvas, int $page, int $pages, SalesInvoice $invoice, string $font, string $bold): void
     {
         if ($page !== $pages) {
             return;
         }
         $w = $canvas->get_width();
         $h = $canvas->get_height();
-        $grey = [0.29, 0.33, 0.39];
-        // the seller as in the Bill from box (29/11/2026): Admin > Company's Bill from, else the company's own
-        $from = $company->billFrom();
-        $address = $from['address'] ? ' · '.Str::limit(preg_replace('/\s*\n\s*/', ', ', $from['address']), 110) : '';
-        $contact = trim(($company->phone ? 'Ph '.$company->phone : '').($company->phone && $company->email ? ' · ' : '').($company->email ?? ''));
         $canvas->line(28, $h - 44, $w - 28, $h - 44, [0.61, 0.64, 0.69], 0.75);
-        $canvas->text(28, $h - 40, 'This is a computer generated '.strtolower($invoice->title()).'.', $bold, 6.8, $grey);
-        $canvas->text(28, $h - 31, Str::limit($from['name'].$address, 105), $font, 6.8, $grey);
-        if ($contact !== '') {
-            $canvas->text(28, $h - 22, $contact, $font, 6.8, $grey);
-        }
+        $canvas->text(28, $h - 36, 'This is a computer generated '.strtolower($invoice->title()).'.', $bold, 6.8, [0.29, 0.33, 0.39]);
     }
 
     /** Invoice list: all, tax invoices, credit notes, debit notes, cancelled. Paged on the server (P1). */

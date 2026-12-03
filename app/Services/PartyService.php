@@ -151,6 +151,7 @@ class PartyService
             'Billing address' => $p->billing_address,
             'Shipping address' => $p->shipping_address,
             'Payment terms' => $p->payment_terms,
+            'Email' => $p->email,
             'Opening balance' => $p->exists || $p->opening_balance ? number_format((float) $p->opening_balance, 2, '.', '').' '.$p->opening_balance_type : null,
             'Currency' => $p->currency_id ? Currency::find($p->currency_id)?->code : null,
             'Status' => $p->status,

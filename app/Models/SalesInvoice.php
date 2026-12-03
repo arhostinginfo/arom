@@ -21,6 +21,18 @@ class SalesInvoice extends Model
 
     public const MODES = ['Road', 'Rail', 'Air', 'Ship'];
 
+    /** PDF copies ticked on the invoice page (02/12/2026): key => the name printed at the top right of each page. */
+    public const COPIES = ['original' => 'Original', 'duplicate' => 'Duplicate', 'triplicate' => 'Triplicate', 'acknowledgement' => 'Acknowledgement', 'extra' => 'Extra Copy'];
+
+    /** The copy names for the ticked keys, in the order above; Original when none (or none known) is ticked. */
+    public static function copyNames(mixed $keys): array
+    {
+        $keys = is_array($keys) ? array_filter($keys, 'is_string') : [];
+        $names = array_values(array_intersect_key(self::COPIES, array_flip($keys)));
+
+        return $names ?: [self::COPIES['original']];
+    }
+
     /** Header fields typed on the page. */
     public const FIELDS = ['invoice_type', 'invoice_date', 'party_id', 'sales_order_id', 'shipping_address', 'mode_of_transport', 'transporter_id',
         'vehicle_no', 'distance_km', 'pf_charges'];

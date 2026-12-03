@@ -58,6 +58,14 @@
           @include('partials.ferr', ['name' => 'payment_terms'])
         </div>
         @endif
+        @if ($ps->show('email'))
+        <div class="field">
+          <label for="email">Email{{ $ps->star('email') }}</label>
+          <input class="inp @error('email') err @enderror" id="email" name="email" type="email" inputmode="email" value="{{ $v('email') }}" maxlength="191" placeholder="e.g. accounts@customer.com" @required($ps->req('email'))>
+          <span class="hint txt">Tax invoices are emailed here from the invoice page.</span>
+          @include('partials.ferr', ['name' => 'email'])
+        </div>
+        @endif
         @if ($ps->show('billing_address'))
         <div class="field" style="grid-column:1/-1">
           <label for="billing_address">Billing address{{ $ps->star('billing_address') }}</label>

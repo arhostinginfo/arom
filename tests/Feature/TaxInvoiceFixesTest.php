@@ -237,11 +237,11 @@ class TaxInvoiceFixesTest extends TestCase
         $d = $this->setUpSales();
         // before saving: a hint instead of the button; without a GSTIN every user is told why nothing saves
         $html = $this->actingAs($this->sales())->get('/sales/invoices/create')->getContent();
-        $this->assertStringContainsString('Save the invoice to generate its PDF.', $html);
+        $this->assertStringContainsString('Save the invoice to print, download or email its PDF.', $html);
         $inv = $this->bigInvoice($d, 3);
-        $this->actingAs($this->sales())->get("/sales/invoices/{$inv->id}")->assertSee(route('sales.invoices.pdf', $inv))->assertDontSee('Save the invoice to generate its PDF.')
+        $this->actingAs($this->sales())->get("/sales/invoices/{$inv->id}")->assertSee(route('sales.invoices.pdf', $inv))->assertDontSee('Save the invoice to print, download or email its PDF.')
             // the PDF and CSV controls are download links, not buttons that open nothing (the cause of issue 3)
-            ->assertDontSee('data-open="invoice"', false)->assertSee('<a class="btn iob iob-pdf" href="'.route('sales.invoices.pdf', $inv).'"', false)->assertSee('<a class="btn iob iob-csv" href="'.route('sales.invoices.export').'"', false);
+            ->assertDontSee('data-open="invoice"', false)->assertSee('<button class="btn iob iob-pdf" type="button" data-open="#pdfLayer" aria-label="Generate PDF"', false)->assertSee('<a class="btn iob iob-csv" href="'.route('sales.invoices.export').'"', false);
 
         $company = Company::current();
         foreach (['logo.jpg' => self::JPG, 'logo.png' => self::PNG] as $file => $b64) {
@@ -287,16 +287,16 @@ class TaxInvoiceFixesTest extends TestCase
         $header = strpos($html, '<div id="pdf-header">');
         $items = strpos($html, '<table class="items" id="pdf-items">');
         $this->assertTrue($header < strpos($html, 'Bill to (recipient)') && $header < $items);
-        foreach (['TAX INVOICE', 'Original for recipient', 'Maharashtra (27)',
-            $inv->invoice_no, today()->format('d/m/Y'), 'Place of supply', 'Reverse charge</b><br>No'] as $s) {
+        // header (02/12/2026): the title, the seller's details under it, the invoice rows
+        foreach (['TAX INVOICE', 'Nursery Components Pvt Ltd', 'GSTIN 27AAACN1234F1Z5 · State Maharashtra (27)', 'PAN AAACN1234F', 'Maharashtra (27)',
+            $inv->invoice_no, today()->format('d/m/Y'), 'PO date'] as $s) {
             $this->assertStringContainsString($s, substr($html, $header, $items - $header), $s);
         }
-        // first page: Bill from (the seller: 29/11/2026, out of the header), Bill to and transport; no Ship to
-        $this->assertStringNotContainsString('Nursery Components Pvt Ltd', substr($html, $header, strpos($html, '<span class="h">Bill from') - $header));
-        foreach (['Bill from', 'Nursery Components Pvt Ltd', 'GSTIN</b> 27AAACN1234F1Z5', 'Bill to (recipient)', 'Apex Auto Components', '27AABCA1234F1Z5', 'Sai Logistics', 'MH 14 AB 1234', '42 km'] as $s) {
+        // first page: Bill to, Ship to, transport with reverse charge
+        foreach (['Bill to (recipient)', 'Ship to (consignee)', 'Apex Auto Components', '27AABCA1234F1Z5', 'Gate 2, Chakan, Pune', 'Sai Logistics', 'MH 14 AB 1234', '42 km', '<b>Reverse charge</b> No'] as $s) {
             $this->assertStringContainsString($s, $html, $s);
         }
-        $this->assertStringNotContainsString('Ship to', $html);
+        $this->assertStringNotContainsString('Bill from', $html);
         // the item table: 60 rows, CGST / SGST columns
         $this->assertSame(60, substr_count($html, '<tr class="ln">'));
         $this->assertStringContainsString('Description of goods', $html);
@@ -350,7 +350,7 @@ class TaxInvoiceFixesTest extends TestCase
         $this->assertStringContainsString('Karnataka (29)', $h);
         $h = $render($ex);
         $this->assertStringContainsString('Supply meant for export under LUT without payment of integrated tax.', $h);
-        $this->assertStringContainsString('Outside India (export)', $h);
+        $this->assertStringContainsString('Not applicable (export)', $h);
         $this->assertStringContainsString('EUR 480.00', $h);
         $this->assertStringContainsString('EUR Four Hundred Eighty Only', $h);
         $h = $render($cn);

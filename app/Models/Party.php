@@ -15,7 +15,7 @@ class Party extends Model
     public const TYPES = ['Customer', 'Supplier', 'Both'];
 
     /** Fields typed on the Party master page, in the order of the workbook. */
-    public const FIELDS = ['name', 'gstin', 'type', 'billing_address', 'shipping_address', 'payment_terms', 'opening_balance', 'opening_balance_type', 'currency_id', 'status'];
+    public const FIELDS = ['name', 'gstin', 'type', 'billing_address', 'shipping_address', 'payment_terms', 'email', 'opening_balance', 'opening_balance_type', 'currency_id', 'status'];
 
     protected $fillable = self::FIELDS;
 

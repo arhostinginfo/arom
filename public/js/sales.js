@@ -218,3 +218,24 @@ if(soCard&&location.hash==='#soCard')soCard.open=true;
 if(soCard&&soCard.hasAttribute('data-focus'))openSo(true);
 $$('[data-go-so]').forEach(function(a){a.addEventListener('click',function(e){e.preventDefault();openSo(true);if(history.replaceState)history.replaceState(null,'','#soCard')})});
 })();
+
+/* Invoice copies (02/12/2026; 03/12/2026): in the copies bar under the invoice and in the Generate PDF pop-up, no copy is
+   ticked to start with and Print / Download / Email stay off until one is, so only the copies chosen are made. The Email
+   pop-up attaches the copies ticked in the bar (its hidden copies[] inputs and the "Attached" text follow the ticks). */
+(function(){
+[].forEach.call(document.querySelectorAll('[data-copies-form]'),function(f){
+  var boxes=[].slice.call(f.querySelectorAll('[data-copy]')),btns=f.querySelectorAll('[data-needs-copy]'),hint=f.querySelector('[data-copy-hint]');
+  function sync(){
+    var on=boxes.filter(function(b){return b.checked});
+    [].forEach.call(btns,function(b){b.disabled=!on.length});
+    if(hint)hint.style.display=on.length?'none':'';
+    if(f.id!=='invPdf'||!on.length)return;
+    var txt=document.querySelector('[data-email-copies]'),hold=document.querySelector('[data-email-copy-inputs]');
+    if(txt)txt.textContent=on.map(function(b){return b.parentNode.textContent.trim()}).join(', ');
+    if(hold){hold.innerHTML='';on.forEach(function(b){var i=document.createElement('input');i.type='hidden';i.name='copies[]';i.value=b.value;hold.appendChild(i)})}
+  }
+  boxes.forEach(function(b){b.addEventListener('change',sync)});
+  f.addEventListener('submit',function(e){if(!boxes.some(function(b){return b.checked}))e.preventDefault()});
+  sync();
+});
+})();

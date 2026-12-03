@@ -758,34 +758,30 @@ class CrmSalesEndToEndTwoEntriesTest extends TestCase
             $this->assertStringStartsWith('%PDF', $res->getContent());
             $h = $render($inv);
             $header = substr($h, strpos($h, 'id="pdf-header"'), strpos($h, '</div>', strpos($h, 'class="meta"')) - strpos($h, 'id="pdf-header"'));
-            // title box centred between two equal cells; no company block in the header
-            $this->assertMatchesRegularExpression('#<td style="width:194pt"></td>\s*<td style="width:150pt">\s*<div class="ttl">#', $h);
-            $this->assertMatchesRegularExpression('#<div class="ttl">.*?</div>\s*</td>\s*<td style="width:194pt"></td>#s', $h);
-            $this->assertStringNotContainsString('Green Nursery Pvt Ltd', $header);
-            foreach (['Place of supply', $inv->invoice_no, 'LW/PO/501' === $inv->salesOrder?->po_number ? 'LW/PO/501' : 'CG/WO/77'] as $s) {
+            // (02/12/2026) the seller's details under the title in the header; no Bill from box; Bill to and Ship to
+            $this->assertMatchesRegularExpression('#<div class="ttl">\s*<div class="t">'.($inv->is($cn) ? 'CREDIT NOTE' : 'TAX INVOICE').'</div>\s*</div>\s*<div class="seller">\s*<div class="name">Green Nursery Pvt Ltd</div>\s*<div>Plot 4, MIDC Chakan, Pune 410501</div>\s*<div>GSTIN 27AAACG1234F1Z5 · State Maharashtra \(27\)</div>#', $header);
+            $this->assertStringNotContainsString('Place of supply', $h);
+            foreach (['PO date', $inv->invoice_no, 'LW/PO/501' === $inv->salesOrder?->po_number ? 'LW/PO/501' : 'CG/WO/77'] as $s) {
                 $this->assertStringContainsString($s, $header, "header: $s");
             }
-            // Bill from (the company) left, Bill to (recipient) right, with GSTIN; no Ship to
-            $this->assertMatchesRegularExpression('#<span class="h">Bill from</span>\s*<b>Green Nursery Pvt Ltd</b>\s*<br>Plot 4, MIDC Chakan<br />\s*Pune 410501\s*<br><b>GSTIN</b> 27AAACG1234F1Z5\s*<br><b>State</b> Maharashtra \(27\)#', $h);
+            $this->assertStringNotContainsString('Reverse charge', $header);
+            $this->assertStringContainsString('<b>Reverse charge</b> No', $h);
+            $this->assertStringNotContainsString('Bill from', $h);
             $this->assertMatchesRegularExpression('#<span class="h">Bill to \(recipient\)</span>\s*<b>'.preg_quote(e($c->name), '#').'</b>.*?<br><b>GSTIN</b> '.$c->gstin.'#s', $h);
-            $this->assertLessThan(strpos($h, 'Bill to (recipient)'), strpos($h, '>Bill from<'));
-            $this->assertStringNotContainsString('Ship to', $h);
+            $this->assertMatchesRegularExpression('#<span class="h">Ship to \(consignee\)</span>\s*<b>'.preg_quote(e($c->name), '#').'</b>#', $h);
+            $this->assertLessThan(strpos($h, 'Ship to (consignee)'), strpos($h, 'Bill to (recipient)'));
             $items = substr($h, strpos($h, 'id="pdf-items"'), strpos($h, '</table>', strpos($h, 'id="pdf-items"')) - strpos($h, 'id="pdf-items"'));
             foreach ($inv->lines as $l) {
                 $this->assertStringContainsString(e($l->item->description).'<br><span class="muted">Part no:</span> <b>'.$l->item->item_no.'</b>', $items);
             }
+            // rows: rate and total only (no taxable value, no GST %); the IGST amount stays inter-state
+            $this->assertStringNotContainsString('%', $items);
+            $this->assertStringNotContainsString('Taxable value', $items);
             if ($intra) {
-                $this->assertStringContainsString('CGST %', $items);
-                $this->assertStringContainsString('SGST %', $items);
-                $this->assertStringNotContainsString('>CGST</th>', $items);
-                $this->assertStringNotContainsString('>SGST</th>', $items);
-                foreach ($inv->lines as $l) {
-                    $this->assertStringNotContainsString('<td class="r">'.$this->money((float) $l->cgst_amount).'</td>', $items, 'no CGST amount on the row');
-                }
-            } else {
-                $this->assertStringContainsString('IGST %', $items);
-                $this->assertStringContainsString('>IGST</th>', $items);
                 $this->assertStringNotContainsString('CGST', $items);
+                $this->assertStringNotContainsString('SGST', $items);
+            } else {
+                $this->assertStringContainsString('>IGST</th>', $items);
                 foreach ($inv->lines as $l) {
                     $this->assertStringContainsString('<td class="r">'.$this->money((float) $l->igst_amount).'</td>', $items, 'IGST amount on the row');
                 }
@@ -796,12 +792,11 @@ class CrmSalesEndToEndTwoEntriesTest extends TestCase
             foreach (array_filter([$inv->taxable_value, $inv->cgst_amount > 0 ? $inv->cgst_amount : null, $inv->igst_amount > 0 ? $inv->igst_amount : null, $inv->grand_total]) as $v) {
                 $this->assertStringContainsString($this->money((float) $v), $h);
             }
-            // the PDF as drawn by dompdf: Bill from / Bill to, Part no, no Ship to
+            // the PDF as drawn by dompdf: Bill to / Ship to, Part no
             $texts = $this->pdfTexts($inv);
             $upper = array_map('mb_strtoupper', $texts); // the box headings are drawn in capitals (text-transform)
-            $this->assertContains('BILL FROM', $upper);
             $this->assertContains('BILL TO (RECIPIENT)', $upper);
-            $this->assertEmpty(array_filter($texts, fn ($t) => stripos($t, 'Ship to') !== false));
+            $this->assertContains('SHIP TO (CONSIGNEE)', $upper);
             $this->assertNotEmpty(array_filter($texts, fn ($t) => str_contains($t, 'Part no:')));
         }
         $this->assertStringContainsString('CREDIT NOTE', $render($cn));
@@ -820,7 +815,7 @@ class CrmSalesEndToEndTwoEntriesTest extends TestCase
             'bill_from_gstin' => '27aabcg9999h1z3'])->assertSessionHasNoErrors();
         $this->assertSame('27AABCG9999H1Z3', Company::current()->bill_from_gstin);
         $h = $render($inv2);
-        $this->assertMatchesRegularExpression('#<span class="h">Bill from</span>\s*<b>Green Nursery \(Hinjewadi depot\)</b>\s*<br>Phase 2, Hinjewadi<br />\s*Pune 411057\s*<br><b>GSTIN</b> 27AABCG9999H1Z3\s*<br><b>State</b> Maharashtra \(27\)#', $h);
+        $this->assertMatchesRegularExpression('#<div class="name">Green Nursery \(Hinjewadi depot\)</div>\s*<div>Phase 2, Hinjewadi, Pune 411057</div>\s*<div>GSTIN 27AABCG9999H1Z3 · State Maharashtra \(27\)</div>#', $h);
         $this->assertStringContainsString('For <b>Green Nursery (Hinjewadi depot)</b>', $h);
         $this->assertStringContainsString('87,320.00', $h, 'the totals do not change with the Bill from');
         $this->assertContains('Green Nursery (Hinjewadi depot)', $this->pdfTexts($inv2));
@@ -830,7 +825,7 @@ class CrmSalesEndToEndTwoEntriesTest extends TestCase
         $this->assertSame(['Green Nursery (Hinjewadi depot)', '27AABCG9999H1Z3'], [Company::current()->bill_from_name, Company::current()->bill_from_gstin]);
         // only the name set: address and GSTIN fall back to the company's
         $this->actingAs($admin)->put('/admin/masters/company', $company + ['bill_from_name' => 'Green Nursery Sales', 'bill_from_address' => '', 'bill_from_gstin' => ''])->assertSessionHasNoErrors();
-        $this->assertMatchesRegularExpression('#<b>Green Nursery Sales</b>\s*<br>Plot 4, MIDC Chakan<br />\s*Pune 410501\s*<br><b>GSTIN</b> 27AAACG1234F1Z5#', $render($inv1));
+        $this->assertMatchesRegularExpression('#<div class="name">Green Nursery Sales</div>\s*<div>Plot 4, MIDC Chakan, Pune 410501</div>\s*<div>GSTIN 27AAACG1234F1Z5#', $render($inv1));
         // all blank: the company's own
         $this->actingAs($admin)->put('/admin/masters/company', $company + ['bill_from_name' => '', 'bill_from_address' => '', 'bill_from_gstin' => ''])->assertSessionHasNoErrors();
         $this->assertSame(['Green Nursery Pvt Ltd', "Plot 4, MIDC Chakan\nPune 410501", '27AAACG1234F1Z5'], array_slice(array_values(Company::current()->billFrom()), 0, 3));
