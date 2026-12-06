@@ -12,7 +12,8 @@ use App\Models\ApprovalRule;
 final class ApprovalNotice
 {
     /** The question to ask before submitting, or null when the document will be approved at once (no pop-up). */
-    public static function message(ApprovalRule $rule, float $amount, ?string $currency, string $what): ?string
+    /** $amountLabel: what the amount is ("total"; a purchase order's limit is on its value before GST, E2E 06/12/2026). */
+    public static function message(ApprovalRule $rule, float $amount, ?string $currency, string $what, string $amountLabel = 'total'): ?string
     {
         $inRupees = ($currency ?? 'INR') === 'INR';
         $total = ($inRupees ? '₹' : $currency.' ').Money::indian($amount, 2);
@@ -24,7 +25,7 @@ final class ApprovalNotice
         $why = match (true) {
             $limit === null => "every $what needs approval",
             ! $inRupees => "the approval limit is in rupees, so a $what in $currency always needs approval",
-            default => "its total $total is above the approval limit of $limit",
+            default => "its $amountLabel $total is above the approval limit of $limit",
         };
 
         return "This $what will go to an approver: $why. Continue?";

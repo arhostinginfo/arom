@@ -104,7 +104,8 @@ class PurchaseOrderService
                 // still needs approval for goes back to Pending approval; otherwise the receipt status is worked out
                 // again as receive() does (e.g. a line lowered to what was received makes the PO Received).
                 $rule = ApprovalRule::for('purchase_order');
-                $grew = (float) $po->taxable_value > $oldValue + 0.004 || $po->party_id !== $oldParty;
+                // (int): party_id comes from the form as text, so a strict compare always saw "another supplier" (E2E 06/12/2026)
+                $grew = (float) $po->taxable_value > $oldValue + 0.004 || (int) $po->party_id !== (int) $oldParty;
                 if ($grew && $rule->needsApproval((float) $po->taxable_value, ! $party->isForeign())) {
                     $po->approved_by = null;
                     $po->approved_at = null;

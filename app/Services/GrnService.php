@@ -385,7 +385,8 @@ class GrnService
         foreach (array_values($lines) as $i => $l) {
             $n = $i + 1;
             $pl = ! empty($l['purchase_order_line_id']) ? $poLines->get((int) $l['purchase_order_line_id']) : null;
-            if (! empty($l['purchase_order_line_id']) && (! $pl || $pl->order?->party_id !== $grn->party_id || $pl->order?->unit_id !== $grn->unit_id)) {
+            // (int): the GRN's party_id comes from the form as text, so a strict compare refused every PO line (E2E 06/12/2026)
+            if (! empty($l['purchase_order_line_id']) && (! $pl || (int) $pl->order?->party_id !== (int) $grn->party_id || (int) $pl->order?->unit_id !== (int) $grn->unit_id)) {
                 throw ValidationException::withMessages(["lines.$i.purchase_order_line_id" => "Item $n: this PO line was changed while you were working. Choose it again."]);
             }
             $item = $items->get($pl ? $pl->item_id : (int) ($l['item_id'] ?? 0));

@@ -358,6 +358,37 @@ class GrnTest extends TestCase
         $this->assertEquals(500, $json[0]['lines'][0]['pending']);
     }
 
+    /**
+     * E2E 06/12/2026: a browser posts every field as text, so party_id arrives as "12", not 12. A GRN on PO lines was
+     * refused ("this PO line was changed while you were working") and any edit of an approved PO above the limit, even
+     * a lower value, went back for approval (the supplier looked changed). Both compare the ids as integers now.
+     */
+    public function test_ids_posted_as_text_by_the_browser_match_po_lines_and_keep_an_approved_po_approved(): void
+    {
+        $po = $this->approvedPo();
+        $this->assertSame(PurchaseOrder::APPROVED, $po->status);
+
+        $this->actingAs($this->buyer())->post('/purchase/grns', $this->payload([$this->line($po, 1, 500), $this->line($po, 2, 300)],
+            ['intent' => 'match', 'party_id' => (string) $this->d['mh']->id]))->assertSessionHasNoErrors();
+        $grn = Grn::latest('id')->first();
+        $this->assertSame(Grn::MATCHED, $grn->match_status);
+        $this->assertSame(PurchaseOrder::PARTLY_RECEIVED, $po->fresh()->status);
+
+        // Lower the casting line (1000 -> 900) as the browser sends it: the PO stays approved (Partly received).
+        [$a, $b] = [$po->lines[0], $po->lines[1]];
+        $edit = $this->poEdit($po, [['id' => (string) $a->id, 'item_id' => (string) $this->d['casting']->id, 'quantity' => '900', 'rate' => ''],
+            ['id' => (string) $b->id, 'item_id' => (string) $this->d['cover']->id, 'quantity' => '300', 'rate' => '145']]);
+        $edit['party_id'] = (string) $this->d['mh']->id;
+        $this->actingAs($this->admin())->put("/purchase/orders/{$po->id}", $edit)->assertSessionHasNoErrors();
+        $this->assertSame(PurchaseOrder::PARTLY_RECEIVED, $po->fresh()->status);
+
+        // A higher value above the limit still goes back for approval.
+        $edit['lines_json'] = json_encode([['id' => (string) $a->id, 'item_id' => (string) $this->d['casting']->id, 'quantity' => '1200', 'rate' => ''],
+            ['id' => (string) $b->id, 'item_id' => (string) $this->d['cover']->id, 'quantity' => '300', 'rate' => '145']]);
+        $this->actingAs($this->admin())->put("/purchase/orders/{$po->id}", $edit)->assertSessionHasNoErrors();
+        $this->assertSame(PurchaseOrder::PENDING, $po->fresh()->status);
+    }
+
     /** PO edit payload keeping both lines (by id), with overrides per line. */
     private function poEdit(PurchaseOrder $po, array $lines): array
     {

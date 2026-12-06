@@ -130,7 +130,7 @@
       @if ($isNew)
         <span class="cap muted">Save the entry, then send it for approval</span>
       @elseif (in_array($po->status, [\App\Models\PurchaseOrder::DRAFT, \App\Models\PurchaseOrder::REJECTED], true) && $u->can('purchase-order.edit'))
-        <form method="POST" action="{{ route('purchase.orders.submit', $po) }}" data-saving @if ($ask = \App\Support\ApprovalNotice::message($rule, (float) $po->taxable_value, $po->currencyCode(), 'purchase order')) data-confirm-title="Send {{ $po->po_no }} for approval" data-confirm="{{ $ask }} Save any unsaved changes first." @endif>@csrf
+        <form method="POST" action="{{ route('purchase.orders.submit', $po) }}" data-saving @if ($ask = \App\Support\ApprovalNotice::message($rule, (float) $po->taxable_value, $po->currencyCode(), 'purchase order', 'value before GST')) data-confirm-title="Send {{ $po->po_no }} for approval" data-confirm="{{ $ask }} Save any unsaved changes first." @endif>@csrf
           <button class="btn pri sm" type="submit"><svg class="ico"><use href="#i-check"/></svg>Send for approval</button>
         </form>
       @endif
