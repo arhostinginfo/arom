@@ -392,6 +392,37 @@ class PurchaseOrderReviewTest extends TestCase
         $this->actingAs($this->user('sales@company.example', 'Sales'))->get("/purchase/orders/{$po->id}/pdf")->assertForbidden();
     }
 
+    public function test_pdf_layout_of_06_12_follows_the_masters_and_page_setup(): void
+    {
+        // client, 06/12/2026: the PO PDF in a standard layout (a sample PO as a guide), everything dynamic: the company and
+        // the supplier from the masters, and Admin > Page setup > PDF decimals and grand total rounding, as on the invoice
+        $d = $this->data();
+        $po = $this->approved($d, [$this->line($d['casting'], 10, '42.125')]);
+        $render = fn () => view('pdf.purchase-order', ['po' => $po->fresh(['lines.item', 'lines.uom', 'party', 'currency', 'transporter', 'unit', 'approver', 'creator']), 'company' => Company::current()])->render();
+        $grand = (float) $po->grand_total;
+
+        $h = $render();
+        foreach (['PURCHASE ORDER', 'Supplier / Vendor', 'Bill to', 'Ship to', 'Order details', 'Payment &amp; delivery terms', 'GRAND TOTAL', 'Prepared by', 'Approved by', 'Authorised signatory', 'Shree Ganesh Castings', $po->po_no] as $text) {
+            $this->assertStringContainsString($text, $h);
+        }
+        $this->assertStringContainsString('<td class="r">42.13</td>', $h);
+        $this->assertStringContainsString('₹'.Money::indian($grand, 2), $h);
+        $this->assertStringNotContainsString('Round off', $h);
+
+        // 3 decimals, rounded upward: printed only, the saved PO does not change
+        app(\App\Services\AppSettings::class)->save(['pdf_decimals' => 3, 'pdf_grand_total_rounding' => 'up'], $this->admin());
+        $h = $render();
+        $this->assertStringContainsString('<td class="r">42.125</td>', $h);
+        $this->assertStringContainsString('<td class="r">421.250</td>', $h);
+        $this->assertStringContainsString('₹'.Money::indian(ceil($grand), 2), $h);
+        $this->assertStringContainsString('<tr><td>Round off</td><td class="r">'.Money::indian(round(ceil($grand) - $grand, 2), 2).'</td></tr>', $h);
+        $this->assertSame($grand, (float) $po->fresh()->grand_total);
+
+        // the download, with the page footer drawn on every page
+        $res = $this->actingAs($this->buyer())->get("/purchase/orders/{$po->id}/pdf")->assertOk();
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+    }
+
     public function test_list_views_count_by_status(): void
     {
         $d = $this->data();

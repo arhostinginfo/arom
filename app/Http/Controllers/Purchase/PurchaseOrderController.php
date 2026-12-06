@@ -122,11 +122,29 @@ class PurchaseOrderController extends Controller
     public function pdf(PurchaseOrder $order): Response
     {
         $this->authorizeUnit($order);
-        $order->load(['lines.item', 'lines.uom', 'party', 'currency', 'transporter', 'unit', 'approver']);
+        return self::poPdf($order)->download(str_replace('/', '-', $order->po_no).'.pdf');
+    }
 
-        return Pdf::loadView('pdf.purchase-order', ['po' => $order, 'company' => Company::current()])
-            ->setPaper('a4', 'portrait')->setOption('isFontSubsettingEnabled', true)
-            ->download(str_replace('/', '-', $order->po_no).'.pdf');
+    /** The PO PDF (06/12/2026): the layout of pdf.purchase-order, with "PO no · Page X of Y" at the bottom right of each page. */
+    public static function poPdf(PurchaseOrder $order): \Barryvdh\DomPDF\PDF
+    {
+        $order->loadMissing(['lines.item', 'lines.uom', 'party', 'currency', 'transporter', 'unit', 'approver', 'creator']);
+        $pdf = Pdf::loadView('pdf.purchase-order', ['po' => $order, 'company' => Company::current()])
+            ->setPaper('a4', 'portrait')->setOption('isFontSubsettingEnabled', true);
+        $pdf->render();
+        $dompdf = $pdf->getDomPDF();
+        $metrics = $dompdf->getFontMetrics();
+        $font = $metrics->getFont('DejaVu Sans');
+        $dompdf->getCanvas()->page_script(function (int $page, int $pages, \Dompdf\Canvas $c) use ($order, $font, $metrics) {
+            $w = $c->get_width();
+            $h = $c->get_height();
+            $c->line(28, $h - 34, $w - 28, $h - 34, [0.82, 0.84, 0.86], 0.75);
+            $c->text(28, $h - 26, 'This is a computer generated purchase order.', $font, 6.8, [0.42, 0.45, 0.5]);
+            $text = $order->po_no.'  ·  Page '.$page.' of '.$pages;
+            $c->text($w - 28 - $metrics->getTextWidth($text, $font, 7.5), $h - 26, $text, $font, 7.5, [0.42, 0.45, 0.5]);
+        });
+
+        return $pdf;
     }
 
     /** Purchase order list: all, pending approval, approved, open (pending GRN), draft or rejected. Paged on the server (P1). */
