@@ -10,7 +10,7 @@ class AmcReturnItem extends Model
 {
     protected $table = 'amc_return_items';
 
-    protected $fillable = ['line_no', 'amc_client_line_id', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_size', 'plant_qty', 'rate', 'quality'];
+    protected $fillable = ['line_no', 'amc_client_line_id', 'location_2', 'amc_planter_id', 'planter_size', 'planter_qty', 'amc_plant_id', 'plant_size', 'plant_qty', 'rate', 'quality'];
 
     protected function casts(): array
     {
@@ -89,7 +89,7 @@ class AmcReturnItem extends Model
     public function summary(): string
     {
         $parts = array_filter([
-            $this->amc_planter_id ? ($this->planter?->name ?? 'Planter').($this->planter_qty !== null ? ' ×'.$this->planter_qty : '') : null,
+            $this->amc_planter_id ? ($this->planter?->name ?? 'Planter').($this->planter_size ? ' ('.$this->planter_size.')' : '').($this->planter_qty !== null ? ' ×'.$this->planter_qty : '') : null,
             $this->amc_plant_id ? ($this->plant?->name ?? 'Plant').($this->plant_size ? ' ('.$this->plant_size.')' : '').($this->plant_qty !== null ? ' ×'.$this->plant_qty : '') : null,
         ]);
 

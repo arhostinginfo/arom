@@ -87,8 +87,8 @@ class AmcReturnRowsTest extends TestCase
         $csv = $this->actingAs($admin)->get(route('amc.returns.export'))->streamedContent();
         $rows = array_map('str_getcsv', array_filter(explode("
 ", substr($csv, 3))));
-        $this->assertSame(['Rate', 'Amount'], array_slice($rows[0], 13, 2));
-        $this->assertSame(['120.50', '361.50', 'Reusable'], [$rows[1][13], $rows[1][14], $rows[1][17]]);
+        $this->assertSame(['Rate', 'Amount'], array_slice($rows[0], 14, 2));
+        $this->assertSame(['120.50', '361.50', 'Reusable'], [$rows[1][14], $rows[1][15], $rows[1][19]]);
 
         // a row taken out on edit goes
         $this->actingAs($admin)->put(route('amc.returns.update', $r), $head + ['items' => [

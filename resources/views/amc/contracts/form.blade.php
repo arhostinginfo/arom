@@ -20,11 +20,14 @@
   <h1>{{ $isNew ? 'AMC Tracker' : $c->number().' · '.$c->client?->name }}</h1>
   @if ($colour)<span class="badge {{ \App\Models\Amc\AmcContract::COLOURS[$colour][1] }}">{{ \App\Models\Amc\AmcContract::COLOURS[$colour][0] }}</span>@endif
   <span class="sp"></span>
+  {{-- (29/12/2026) many contracts from one CSV file --}}
+  @can('amc-contract.add')@include('partials.iobtn', ['kind' => 'import', 'label' => 'Import', 'open' => '#importLayer'])@endcan
   @if (! $isNew && $u->can('amc-contract.add'))<a class="btn add sm" href="{{ route('amc.contract.create') }}"><svg class="ico"><use href="#i-plus"/></svg>Add new</a>@endif
   <a class="btn gh sm" href="{{ route('reports.amc.report', ['in' => 'amc']) }}"><svg class="ico"><use href="#i-list"/></svg>AMC Report</a>
 </div>
 
 @include('amc.partials.errors')
+@includeWhen(session('amcImport'), 'amc.contracts.import-result', ['res' => session('amcImport')])
 
 @if (! $isNew && $c->isOverdue())
   {{-- Red pop up each time an overdue Active contract is opened (client requirement); Close or Escape hides it. --}}
@@ -63,6 +66,16 @@
           <span class="hint txt">From the AMC Client Inventory.</span>
           @include('partials.ferr', ['name' => 'amc_client_id'])
         </div>
+        <div class="field">
+          <label for="client_poc_name">Client POC Name</label>
+          <input class="inp @error('client_poc_name') err @enderror" id="client_poc_name" name="client_poc_name" value="{{ $v('client_poc_name') }}" maxlength="150">
+          @include('partials.ferr', ['name' => 'client_poc_name'])
+        </div>
+        <div class="field">
+          <label for="client_poc_number">Client POC Number</label>
+          <input class="inp @error('client_poc_number') err @enderror" id="client_poc_number" name="client_poc_number" type="tel" inputmode="tel" value="{{ $v('client_poc_number') }}" maxlength="20" placeholder="e.g. +91 98220 00001">
+          @include('partials.ferr', ['name' => 'client_poc_number'])
+        </div>
         <div class="field amcdates">
           <label for="start_date">AMC start date<span class="req">*</span></label>
           <input class="inp num @error('start_date') err @enderror" id="start_date" name="start_date" value="{{ $d('start_date') }}" placeholder="dd/mm/yyyy" inputmode="numeric" required>
@@ -80,10 +93,10 @@
             @if ($client->lines->isEmpty())
               <div class="cap muted">No location lines in the AMC Client Inventory.</div>
             @else
-              <div class="tablecard"><table class="atable rtable"><thead><tr><th>Location 1</th><th>Location 2</th><th>Planter</th><th class="r">Planter qty</th><th>Plant</th><th class="r">Plant qty</th></tr></thead><tbody>
+              <div class="tablecard"><table class="atable rtable"><thead><tr><th>Location 1</th><th>Location 2</th><th>Planter</th><th>Planter size</th><th class="r">Planter qty</th><th>Plant</th><th>Plant size</th><th class="r">Plant qty</th></tr></thead><tbody>
                 @foreach ($client->lines as $l)
                   <tr><td data-label="Location 1">{{ $l->location_1 }}</td><td data-label="Location 2">{{ $l->location_2 }}</td><td data-label="Planter">{{ $l->planter?->name }}</td>
-                    <td data-label="Planter qty" class="r num">{{ $l->planter_qty }}</td><td data-label="Plant">{{ $l->plant?->label() }}</td><td data-label="Plant qty" class="r num">{{ $l->plant_qty }}</td></tr>
+                    <td data-label="Planter size">{{ $l->planter_size }}</td><td data-label="Planter qty" class="r num">{{ $l->planter_qty }}</td><td data-label="Plant">{{ $l->plant?->label() }}</td><td data-label="Plant size">{{ $l->plant_size }}</td><td data-label="Plant qty" class="r num">{{ $l->plant_qty }}</td></tr>
                 @endforeach
               </tbody></table></div>
             @endif
@@ -244,4 +257,10 @@
   </div>
 @endunless
 @include('crm.partials.history', ['history' => $history])
+@can('amc-contract.add')
+  @include('crm.partials.import', [
+    'id' => 'importLayer', 'title' => 'Import AMC contracts', 'action' => route('amc.contract.import'), 'template' => route('amc.contract.template'),
+    'help' => '<p>One row per contract. Customer, AMC start date, AMC end date, AMC type, Billing cycle ('.implode(', ', config('amc.billing_cycles')).'), AMC amount and AMC status (Active or Inactive) are needed; the other columns are optional. Customer must be in the AMC Client Inventory, AMC type in its master, and the Operation manager and Gardener in the AMC Employee master (name or code). The end date must be on or after the start date.</p><p>Rows that are right are added; each row that fails is listed with its row number and reason. A contract already there (same customer, AMC type, start date and end date) is skipped, never changed.</p>',
+  ])
+@endcan
 @endsection

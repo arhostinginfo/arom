@@ -66,6 +66,22 @@
           @include('partials.ferr', ['name' => 'email'])
         </div>
         @endif
+        {{-- (29/12/2026) the client's point of contact (POC) --}}
+        @if ($ps->show('client_poc_name'))
+        <div class="field">
+          <label for="client_poc_name">Client POC Name{{ $ps->star('client_poc_name') }}</label>
+          <input class="inp @error('client_poc_name') err @enderror" id="client_poc_name" name="client_poc_name" value="{{ $v('client_poc_name') }}" maxlength="150" @required($ps->req('client_poc_name'))>
+          <span class="hint txt">Point of contact at the client; shown on the AMC Client Inventory.</span>
+          @include('partials.ferr', ['name' => 'client_poc_name'])
+        </div>
+        @endif
+        @if ($ps->show('client_poc_number'))
+        <div class="field">
+          <label for="client_poc_number">Client POC Number{{ $ps->star('client_poc_number') }}</label>
+          <input class="inp @error('client_poc_number') err @enderror" id="client_poc_number" name="client_poc_number" type="tel" inputmode="tel" value="{{ $v('client_poc_number') }}" maxlength="20" placeholder="e.g. +91 98220 00001" @required($ps->req('client_poc_number'))>
+          @include('partials.ferr', ['name' => 'client_poc_number'])
+        </div>
+        @endif
         @if ($ps->show('billing_address'))
         <div class="field" style="grid-column:1/-1">
           <label for="billing_address">Billing address{{ $ps->star('billing_address') }}</label>

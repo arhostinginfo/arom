@@ -43,6 +43,12 @@ class AmcLookupController extends Controller
             ->map(fn ($p) => ['id' => $p->id, 'label' => $p->name, 'sub' => $p->gstin ?: $p->type]));
     }
 
+    /** (29/12/2026) A customer's point of contact from the Party master, for the AMC Client Inventory page; null when none is saved. */
+    public function partyPoc(\App\Models\Party $party): JsonResponse
+    {
+        return response()->json(['name' => $party->client_poc_name, 'number' => $party->client_poc_number]);
+    }
+
     /** Active AMC employees, of one role when ?role= is Operation Manager or Gardener. */
     public function employees(Request $request): JsonResponse
     {

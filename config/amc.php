@@ -43,12 +43,18 @@ return [
             'used' => ['amc_clients.amc_vertical_id'], 'hint' => 'The vertical of an AMC client, e.g. "AMC" or "AMC + Rental".',
             'fields' => ['name' => ['label' => 'Name', 'max' => 100]]],
         'planters' => ['title' => 'Planter master', 'item' => 'planter', 'perm' => 'amc-planter', 'model' => \App\Models\Amc\AmcPlanter::class,
-            'used' => ['amc_client_lines.amc_planter_id', 'amc_return_items.amc_planter_id'], 'hint' => 'Planters placed at a client\'s locations.',
-            'fields' => ['name' => ['label' => 'Name', 'max' => 100]]],
+            'used' => ['amc_client_lines.amc_planter_id', 'amc_return_items.amc_planter_id'], 'hint' => 'Planters placed at a client\'s locations. The rate is kept here only: amounts are not changed by it.',
+            // (29/12/2026) size, colour and rate (₹) of the planter, all optional
+            'fields' => ['name' => ['label' => 'Name', 'max' => 100], 'size' => ['label' => 'Planter Size', 'max' => 50, 'optional' => true],
+                'colour' => ['label' => 'Planter Colour', 'max' => 50, 'optional' => true],
+                'rate' => ['label' => 'Planter Rate (₹)', 'max' => 20, 'optional' => true, 'money' => true]]],
         'plants' => ['title' => 'Plant master', 'item' => 'plant', 'perm' => 'amc-plant', 'model' => \App\Models\Amc\AmcPlant::class,
             'used' => ['amc_client_lines.amc_plant_id', 'amc_returns.amc_plant_id', 'amc_return_items.amc_plant_id'], 'hint' => 'Size is free text, e.g. "5 ft". Return & Replace takes the size and the rate from here.',
             // (23/11/2026) rate: the price of one plant, taken by the Return & Replace rows
-            'fields' => ['name' => ['label' => 'Name', 'max' => 100], 'size' => ['label' => 'Size', 'max' => 50, 'optional' => true],
+            // (29/12/2026) plant ID (typed), colour and category, all optional
+            'fields' => ['plant_code' => ['label' => 'Plant ID', 'max' => 50, 'optional' => true], 'name' => ['label' => 'Name', 'max' => 100],
+                'size' => ['label' => 'Size', 'max' => 50, 'optional' => true], 'colour' => ['label' => 'Plant Colour', 'max' => 50, 'optional' => true],
+                'category' => ['label' => 'Plant Category', 'max' => 100, 'optional' => true],
                 'rate' => ['label' => 'Rate (₹)', 'max' => 20, 'optional' => true, 'money' => true]]],
         'types' => ['title' => 'AMC type master', 'item' => 'AMC type', 'perm' => 'amc-type', 'model' => \App\Models\Amc\AmcType::class,
             'used' => ['amc_contracts.amc_type_id', 'amc_returns.amc_type_id'], 'hint' => 'The kinds of maintenance contract.',

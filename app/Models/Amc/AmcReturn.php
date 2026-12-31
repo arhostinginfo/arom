@@ -12,7 +12,7 @@ class AmcReturn extends Model
     protected $table = 'amc_returns';
 
     protected $fillable = ['amc_client_id', 'amc_client_line_id', 'location_1', 'location_2', 'request_date', 'replace_date', 'reported_by_id',
-        'amc_type_id', 'amc_plant_id', 'plant_size', 'qty', 'rate', 'gardener_id', 'return_remark', 'quality'];
+        'amc_type_id', 'amc_plant_id', 'plant_size', 'qty', 'rate', 'operation_manager_id', 'gardener_id', 'return_remark', 'quality'];
 
     protected function casts(): array
     {
@@ -48,6 +48,12 @@ class AmcReturn extends Model
     public function items(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(AmcReturnItem::class, 'amc_return_id')->orderBy('line_no')->orderBy('id');
+    }
+
+    /** (29/12/2026) An AMC employee of the role Operation Manager, as on the contract. */
+    public function operationManager(): BelongsTo
+    {
+        return $this->belongsTo(AmcEmployee::class, 'operation_manager_id');
     }
 
     public function gardener(): BelongsTo

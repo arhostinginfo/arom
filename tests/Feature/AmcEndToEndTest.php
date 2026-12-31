@@ -260,10 +260,10 @@ class AmcEndToEndTest extends TestCase
         $this->actingAs($admin)->get(route('amc.clients.index', ['q' => 'rich']))->assertOk()->assertSee('Rich Next')->assertDontSee('Smart Work');
         $this->actingAs($admin)->get(route('amc.clients.index', ['vertical' => $m['rental']]))->assertOk()->assertSee('Smart Work')->assertDontSee('Rich Next');
         $csv = $this->csvRows($this->actingAs($admin)->get(route('amc.clients.export'))->assertOk()->streamedContent());
-        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty', 'Rate'], $csv[0]);
-        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10', ''], $csv);
-        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Rose', '20', ''], $csv);
-        $this->assertContains(['Rich Next', 'AMC', 'ASTP', '', '', '', 'Rose', '10', ''], $csv);
+        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter size', 'Planter qty', 'Plant', 'Plant size', 'Plant qty', 'Rate'], $csv[0]);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '', '10', 'Money Plant', '', '10', ''], $csv);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', '', 'Rose', '', '20', ''], $csv);
+        $this->assertContains(['Rich Next', 'AMC', 'ASTP', '', '', '', '', 'Rose', '', '10', ''], $csv);
         $this->assertCount(4, $csv);
 
         // ---- Customer PO / AMC: the form, customer details on select, validation.
@@ -478,7 +478,7 @@ class AmcEndToEndTest extends TestCase
         $this->actingAs($admin)->get(route('amc.returns.index', ['quality' => 'Reusable']))->assertOk()->assertSee('RR-0001')->assertDontSee('RR-0002');
         $rcsv = $this->csvRows($this->actingAs($admin)->get(route('amc.returns.export'))->assertOk()->streamedContent());
         $this->assertCount(3, $rcsv);
-        $this->assertSame(['RR-0001', 'Smart Work', 'Tower A', 'Floor 5 - Lobby', '20/11/2026', '21/11/2026', 'Anil Manager', 'Indoor maintenance', '', '', 'Money Plant', '2 ft', '2', '150.00', '300.00', 'Gopal Gardener', 'Leaves yellow', 'Reusable'], $rcsv[1]);
+        $this->assertSame(['RR-0001', 'Smart Work', 'Tower A', 'Floor 5 - Lobby', '20/11/2026', '21/11/2026', 'Anil Manager', 'Indoor maintenance', '', '', '', 'Money Plant', '2 ft', '2', '150.00', '300.00', '', 'Gopal Gardener', 'Leaves yellow', 'Reusable'], $rcsv[1]);
 
         // A master in use by Return & Replace cannot be deleted either.
         $this->actingAs($admin)->delete(route('amc.masters.types.destroy', $m['outdoor']))->assertSessionHasErrors('delete');
@@ -558,10 +558,10 @@ class AmcEndToEndTest extends TestCase
         $this->actingAs($admin)->put(route('amc.masters.plants.update', $areca), ['name' => 'Areca Palm', 'size' => '4 ft', 'rate' => '500', 'is_active' => 1])->assertSessionHasNoErrors();
         $this->assertSame(['450.00', '500.00'], [$s1->fresh()->effectiveRate(), $r1->fresh()->effectiveRate()]);
         $csv = $this->csvRows($this->actingAs($admin)->get(route('amc.clients.export'))->assertOk()->streamedContent());
-        $this->assertSame('Rate', $csv[0][8]);
-        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Areca Palm', '10', '450.00'], $csv);
-        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Snake Plant', '20', '1,100.00'], $csv);
-        $this->assertContains(['Rich Next', 'AMC', 'ASTP', 'Reception', '', '', 'Areca Palm', '8', '500.00'], $csv);
+        $this->assertSame('Rate', $csv[0][10]);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '', '10', 'Areca Palm', '', '10', '450.00'], $csv);
+        $this->assertContains(['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', '', 'Snake Plant', '', '20', '1,100.00'], $csv);
+        $this->assertContains(['Rich Next', 'AMC', 'ASTP', 'Reception', '', '', '', 'Areca Palm', '', '8', '500.00'], $csv);
 
         // ---- AMC Tracker: a contract for each, then the AMC Report
         $base = ['amc_type_id' => $m['indoor'], 'start_date' => '01/04/2026', 'end_date' => '31/03/2027', 'billing_cycle' => 'Monthly', 'visit_plan' => 'Weekly',
@@ -629,8 +629,8 @@ class AmcEndToEndTest extends TestCase
         $this->actingAs($admin)->get(route('amc.returns.index'))->assertOk()->assertSee($ret1->number())->assertSee($ret2->number());
         $rcsv = $this->csvRows($this->actingAs($admin)->get(route('amc.returns.export'))->assertOk()->streamedContent());
         $this->assertCount(4, $rcsv);
-        $this->assertSame(['Rate', 'Amount'], array_slice($rcsv[0], 13, 2));
-        $byRow = collect(array_slice($rcsv, 1))->map(fn ($r) => [$r[0], $r[1], $r[10], $r[12], $r[13], $r[14], $r[17]])->all();
+        $this->assertSame(['Rate', 'Amount'], array_slice($rcsv[0], 14, 2));
+        $byRow = collect(array_slice($rcsv, 1))->map(fn ($r) => [$r[0], $r[1], $r[11], $r[13], $r[14], $r[15], $r[19]])->all();
         $this->assertContains([$ret1->number(), 'Smart Work', 'Areca Palm', '2', '475.00', '950.00', 'Dead'], $byRow);
         $this->assertContains([$ret1->number(), 'Smart Work', 'Snake Plant', '3', '1,050.50', '3,151.50', 'Needs Treatment'], $byRow);
         $this->assertContains([$ret2->number(), 'Rich Next', 'Areca Palm', '1', '500.00', '500.00', 'Reusable'], $byRow);
@@ -646,7 +646,7 @@ class AmcEndToEndTest extends TestCase
         $this->mastersOverHttp($admin);
         $tpl = $this->actingAs($admin)->get(route('amc.clients.template'))->assertOk()->streamedContent();
         $this->assertStringStartsWith("\xEF\xBB\xBF", $tpl);
-        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter qty', 'Plant', 'Plant qty', 'Rate'], $this->csvRows($tpl)[0]);
+        $this->assertSame(['Customer name', 'Business segment', 'Location 1', 'Location 2', 'Planter', 'Planter size', 'Planter qty', 'Plant', 'Plant size', 'Plant qty', 'Rate'], $this->csvRows($tpl)[0]);
 
         // A file with an error on the last row: nothing at all is saved, the row is named.
         $bad = "Customer name,Business segment,Location 1,Location 2,Planter,Planter qty,Plant,Plant qty\n"
@@ -750,7 +750,7 @@ class AmcEndToEndTest extends TestCase
         $file->amc_contract_id = $contract->id;
         $file->save();
         $ret = AmcReturn::create(['amc_client_id' => $client->id, 'request_date' => today(), 'amc_plant_id' => AmcPlant::first()->id, 'qty' => 1, 'quality' => 'Dead']);
-        $params = ['client' => $client->id, 'contract' => $contract->id, 'employee' => $e->id, 'file' => $file->id, 'return' => $ret->id, 'id' => AmcVertical::first()->id];
+        $params = ['client' => $client->id, 'contract' => $contract->id, 'employee' => $e->id, 'file' => $file->id, 'return' => $ret->id, 'id' => AmcVertical::first()->id, 'party' => $client->party_id ?? Party::value('id')];
 
         $u = User::create(['name' => 'CRM Sales Only', 'email' => 'crm.sales@nursery.local', 'mobile' => '9811100099', 'password' => 'Secret2026', 'status' => 'Active']);
         $u->assignRole('Sales');

@@ -27,8 +27,12 @@
     @unless ($entry)<input type="hidden" name="items[{{ $n }}][amc_planter_id]" value="{{ $planterId }}">@endunless
     <span data-f="planter">{{ $planterId ? ($planters[$planterId]->name ?? '') : '' }}</span>
   </td>
+  <td data-label="Planter size">
+    <input class="inp @error("items.$n.planter_size") err @enderror" name="items[{{ $n }}][planter_size]" value="{{ $it['planter_size'] ?? '' }}" maxlength="50" aria-label="Planter size" data-f="psize" style="min-width:90px;max-width:110px" @if ($entry && ! $planterId) disabled @endif>
+    @include('partials.ferr', ['name' => "items.$n.planter_size"])
+  </td>
   <td data-label="Planter qty">
-    <input class="inp num @error("items.$n.planter_qty") err @enderror" name="items[{{ $n }}][planter_qty]" value="{{ $it['planter_qty'] ?? '' }}" inputmode="numeric" aria-label="Planter qty" data-f="pqty" style="max-width:90px" @if ($maxP !== null) data-max="{{ $maxP }}" @endif @if ($entry && ! $planterId) disabled @endif>
+    <input class="inp num @error("items.$n.planter_qty") err @enderror" name="items[{{ $n }}][planter_qty]" value="{{ $it['planter_qty'] ?? '' }}" inputmode="numeric" aria-label="Planter qty" data-f="pqty" style="min-width:70px;max-width:90px" @if ($maxP !== null) data-max="{{ $maxP }}" @endif @if ($entry && ! $planterId) disabled @endif>
     <span class="hint txt" data-f="pmax">@if ($maxP !== null)of {{ $maxP }}@endif</span>
     @include('partials.ferr', ['name' => "items.$n.planter_qty"])
   </td>
@@ -38,17 +42,17 @@
   </td>
   <td data-label="Plant size"><span data-f="size">{{ $size }}</span></td>
   <td data-label="Plant qty">
-    <input class="inp num @error("items.$n.plant_qty") err @enderror" name="items[{{ $n }}][plant_qty]" value="{{ $it['plant_qty'] ?? '' }}" inputmode="numeric" aria-label="Plant qty" data-f="qty" style="max-width:90px" @if ($maxQ !== null) data-max="{{ $maxQ }}" @endif @if ($entry && ! $plantId) disabled @endif>
+    <input class="inp num @error("items.$n.plant_qty") err @enderror" name="items[{{ $n }}][plant_qty]" value="{{ $it['plant_qty'] ?? '' }}" inputmode="numeric" aria-label="Plant qty" data-f="qty" style="min-width:70px;max-width:90px" @if ($maxQ !== null) data-max="{{ $maxQ }}" @endif @if ($entry && ! $plantId) disabled @endif>
     <span class="hint txt" data-f="qmax">@if ($maxQ !== null)of {{ $maxQ }}@endif</span>
     @include('partials.ferr', ['name' => "items.$n.plant_qty"])
   </td>
   <td data-label="Rate (₹)">
-    <input class="inp num @error("items.$n.rate") err @enderror" name="items[{{ $n }}][rate]" value="{{ $rate }}" inputmode="decimal" maxlength="15" aria-label="Rate (₹)" placeholder="0.00" data-f="rate" style="max-width:110px" @if ($entry && ! $plantId) disabled @endif>
+    <input class="inp num @error("items.$n.rate") err @enderror" name="items[{{ $n }}][rate]" value="{{ $rate }}" inputmode="decimal" maxlength="15" aria-label="Rate (₹)" placeholder="0.00" data-f="rate" style="min-width:90px;max-width:110px" @if ($entry && ! $plantId) disabled @endif>
     @include('partials.ferr', ['name' => "items.$n.rate"])
   </td>
   <td data-label="Amount (₹)" class="r num"><span data-f="amount">{{ $amt !== null ? \App\Support\Money::indian($amt, 2) : '' }}</span></td>
   <td data-label="Quality">
-    <select class="inp @error("items.$n.quality") err @enderror" name="items[{{ $n }}][quality]" aria-label="Quality" aria-required="true" data-f="quality">
+    <select class="inp @error("items.$n.quality") err @enderror" name="items[{{ $n }}][quality]" aria-label="Quality" aria-required="true" data-f="quality" style="min-width:120px">
       <option value="">Select</option>
       @foreach (config('amc.qualities') as $o)<option @selected(($it['quality'] ?? null) === $o)>{{ $o }}</option>@endforeach
     </select>

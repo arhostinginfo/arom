@@ -104,7 +104,18 @@ if(locs&&rowTpl&&locTpl){
   invCalc(); // values the browser restored after Back / refresh
   // The copies are set again before sending, in case a value was pasted or autofilled without an input event.
   var form=locs.closest('form');if(form)form.addEventListener('submit',function(){$$('[data-loc]',locs).forEach(sync)});
+  // (29/12/2026) Empty size boxes are not sent, so a client with many entries stays inside the server's field limit.
+  if(form)form.addEventListener('formdata',function(e){$$('[data-inv-size]',locs).forEach(function(i){if(i.value.trim()==='')e.formData.delete(i.name)})});
 }
+
+/* (29/12/2026) AMC Client Inventory: choosing the customer shows its point of contact from the Party master (blank when none). */
+var pSel=$('#party_id'),pocN=$('#amcPocName'),pocT=$('#amcPocNumber');
+if(pSel&&pocN&&pocT)pSel.addEventListener('change',function(){
+  var id=pSel.value;pocN.value='';pocT.value='';
+  if(!id)return;
+  fetch(pocN.dataset.pocUrl.replace('__ID__',encodeURIComponent(id)),{headers:{'Accept':'application/json'},credentials:'same-origin'})
+    .then(function(r){return r.ok?r.json():null}).then(function(d){if(d&&pSel.value===id){pocN.value=d.name||'';pocT.value=d.number||''}}).catch(function(){});
+});
 
 /* A client's details (segment, lines, Active contract) from amc.clients.info, cached per client. */
 var infoCache={};
@@ -126,9 +137,9 @@ if(cSel&&cBox){
       var h='<div class="kv"><span>Business segment: <b>'+esc(d.segment||'–')+'</b></span>'+(d.contract?'<span>Active contract: <b>'+esc(d.contract.number)+'</b></span>':'')+'</div>';
       if(!d.lines.length)h+='<div class="cap muted">No location lines in the AMC Client Inventory.</div>';
       else{
-        h+='<div class="tablecard"><table class="atable rtable"><thead><tr><th>Location 1</th><th>Location 2</th><th>Planter</th><th class="r">Planter qty</th><th>Plant</th><th class="r">Plant qty</th></tr></thead><tbody>';
+        h+='<div class="tablecard"><table class="atable rtable"><thead><tr><th>Location 1</th><th>Location 2</th><th>Planter</th><th>Planter size</th><th class="r">Planter qty</th><th>Plant</th><th>Plant size</th><th class="r">Plant qty</th></tr></thead><tbody>';
         d.lines.forEach(function(l){h+='<tr><td data-label="Location 1">'+esc(l.location_1)+'</td><td data-label="Location 2">'+esc(l.location_2)+'</td><td data-label="Planter">'+esc(l.planter)+
-          '</td><td data-label="Planter qty" class="r num">'+esc(l.planter_qty)+'</td><td data-label="Plant">'+esc(l.plant)+'</td><td data-label="Plant qty" class="r num">'+esc(l.plant_qty)+'</td></tr>'});
+          '</td><td data-label="Planter size">'+esc(l.line_planter_size)+'</td><td data-label="Planter qty" class="r num">'+esc(l.planter_qty)+'</td><td data-label="Plant">'+esc(l.plant)+'</td><td data-label="Plant size">'+esc(l.line_plant_size)+'</td><td data-label="Plant qty" class="r num">'+esc(l.plant_qty)+'</td></tr>'});
         h+='</tbody></table></div>';
       }
       cBox.innerHTML=h;
@@ -222,6 +233,7 @@ if(rForm){
     f(tr,'size').textContent=en.dataset.plant?(en.dataset.size||''):'';
     // (28/11/2026) the Rate box: the entry's Rate in the AMC Client Inventory (else the Plant master's); can be changed
     var ri=f(tr,'rate');ri.value=en.dataset.plant?(en.dataset.rate||''):'';ri.disabled=!en.dataset.plant;
+    f(tr,'psize').value='';f(tr,'psize').disabled=!en.dataset.planter; // (29/12/2026) typed
     setQty(tr,'pqty',!!en.dataset.planter,en.dataset.pqty);
     setQty(tr,'qty',!!en.dataset.plant,en.dataset.qty);
     items.appendChild(tr);touched(tr);
@@ -259,8 +271,8 @@ if(rForm){
         tr.dataset.plant=l.plant_id||'';tr.dataset.plantName=l.plant_name||'';tr.dataset.qty=l.plant_qty==null?'':l.plant_qty;
         tr.dataset.size=l.plant_size||'';tr.dataset.rate=l.plant_rate==null?'':l.plant_rate;
         tr.innerHTML='<td data-label="Location 2">'+esc(l.location_2)+
-          '</td><td data-label="Planter">'+esc(l.planter)+'</td><td data-label="Planter qty" class="r num">'+esc(l.planter_qty)+'</td><td data-label="Plant">'+esc(l.plant)+
-          '</td><td data-label="Plant qty" class="r num">'+esc(l.plant_qty)+'</td>'+stCell(l.replaced,l.id)+'<td><button class="btn sec sm" type="button" data-add-entry>Add</button></td>';
+          '</td><td data-label="Planter">'+esc(l.planter)+'</td><td data-label="Planter size">'+esc(l.line_planter_size)+'</td><td data-label="Planter qty" class="r num">'+esc(l.planter_qty)+'</td><td data-label="Plant">'+esc(l.plant)+
+          '</td><td data-label="Plant size">'+esc(l.line_plant_size)+'</td><td data-label="Plant qty" class="r num">'+esc(l.plant_qty)+'</td>'+stCell(l.replaced,l.id)+'<td><button class="btn sec sm" type="button" data-add-entry>Add</button></td>';
         rows.appendChild(tr);
       });
       box.dataset.locReturns=JSON.stringify(d.location_returns||{});

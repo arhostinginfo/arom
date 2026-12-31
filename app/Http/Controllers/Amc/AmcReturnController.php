@@ -46,16 +46,16 @@ class AmcReturnController extends Controller
     {
         $df = config('nursery.date_format');
         // (23/11/2026) one CSV row per row of the entry, the entry's own fields repeated
-        $rows = $this->filtered($this->filters($request))->with(['client:id,name', 'reportedBy:id,name', 'type:id,name', 'gardener:id,name', 'items.planter:id,name', 'items.plant:id,name'])
+        $rows = $this->filtered($this->filters($request))->with(['client:id,name', 'reportedBy:id,name', 'type:id,name', 'operationManager:id,name', 'gardener:id,name', 'items.planter:id,name', 'items.plant:id,name'])
             ->lazyById(1000)->flatMap(fn (AmcReturn $r) => ($r->items->isEmpty() ? collect([null]) : $r->items)->map(fn ($i) => [
                 $r->number(), $r->client?->name, $r->location_1, $i?->location_2, $r->request_date?->format($df), $r->replace_date?->format($df),
-                $r->reportedBy?->name, $r->type?->name, $i?->planter?->name, $i?->planter_qty, $i?->plant?->name, $i?->plant_size, $i?->plant_qty,
+                $r->reportedBy?->name, $r->type?->name, $i?->planter?->name, $i?->planter_size, $i?->planter_qty, $i?->plant?->name, $i?->plant_size, $i?->plant_qty,
                 $i?->rate !== null ? Money::indian($i->rate, 2) : '', $i?->amount() !== null ? Money::indian($i->amount(), 2) : '',
-                $r->gardener?->name, $r->return_remark, $i?->quality ?? $r->quality,
+                $r->operationManager?->name, $r->gardener?->name, $r->return_remark, $i?->quality ?? $r->quality,
             ]));
 
         return Csv::download('amc-return-replace-'.now()->format('Y-m-d').'.csv', ['Entry no', 'Customer', 'Location', 'Location 2', 'Request date', 'Replace date',
-            'Reported by', 'AMC type', 'Planter', 'Planter qty', 'Plant', 'Plant size', 'Plant qty', 'Rate', 'Amount', 'Gardener', 'Return remark', 'Quality'], $rows);
+            'Reported by', 'AMC type', 'Planter', 'Planter size', 'Planter qty', 'Plant', 'Plant size', 'Plant qty', 'Rate', 'Amount', 'Operation manager', 'Gardener', 'Return remark', 'Quality'], $rows);
     }
 
     public function create(): View
@@ -79,7 +79,7 @@ class AmcReturnController extends Controller
         $client->load(['lines.planter:id,name', 'lines.plant:id,name,size']);
         $items = \App\Models\Amc\AmcReturnItem::query()
             ->whereHas('return', fn ($q) => $q->where('amc_client_id', $client->id))
-            ->with(['return:id,amc_client_id,location_1,request_date,replace_date,gardener_id,return_remark', 'return.gardener:id,name', 'planter:id,name', 'plant:id,name'])
+            ->with(['return:id,amc_client_id,location_1,request_date,replace_date,operation_manager_id,gardener_id,return_remark', 'return.gardener:id,name', 'return.operationManager:id,name', 'planter:id,name', 'plant:id,name'])
             ->get()
             ->sortByDesc(fn ($i) => $i->return->request_date?->format('Ymd').sprintf('%010d', $i->amc_return_id))->values();
         $lineIds = $client->lines->pluck('id')->all();
@@ -158,7 +158,7 @@ class AmcReturnController extends Controller
         // (items[0], items[2] after a row was taken out) so each row's errors (items.2.plant_qty) show on that row.
         // A refused save with every row taken out posts no rows: keep them out (old input has the customer).
         $items = old('items') !== null || old('amc_client_id') !== null ? array_filter((array) old('items'), 'is_array') : ($r->exists ? $r->items()->get()->map(fn ($i) => [
-            'amc_client_line_id' => $i->amc_client_line_id, 'location_2' => $i->location_2, 'amc_planter_id' => $i->amc_planter_id, 'planter_qty' => $i->planter_qty,
+            'amc_client_line_id' => $i->amc_client_line_id, 'location_2' => $i->location_2, 'amc_planter_id' => $i->amc_planter_id, 'planter_size' => $i->planter_size, 'planter_qty' => $i->planter_qty,
             'amc_plant_id' => $i->amc_plant_id, 'plant_size' => $i->plant_size, 'plant_qty' => $i->plant_qty,
             'rate' => $i->rate, // (28/11/2026) the row's own Rate, shown in its Rate box
             'quality' => $i->quality,
@@ -193,6 +193,7 @@ class AmcReturnController extends Controller
             'planters' => \App\Models\Amc\AmcPlanter::whereIn('id', $planterIds)->get(['id', 'name'])->keyBy('id'),
             'plants' => AmcPlant::whereIn('id', $plantIds)->get(['id', 'name', 'size', 'rate'])->keyBy('id'),
             'reporters' => $people(null, $keep('reported_by_id')),
+            'managers' => $people(AmcEmployee::OPERATION_MANAGER, $keep('operation_manager_id')),
             'gardeners' => $people(AmcEmployee::GARDENER, $keep('gardener_id')),
             'history' => ActivityLog::history($r),
         ]);

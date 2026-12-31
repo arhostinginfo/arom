@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Crm\ProspectRequest;
 use App\Models\Party;
 use App\Services\PageSetupService;
 use App\Support\Gst;
@@ -43,7 +44,7 @@ class PartyRequest extends FormRequest
     public static function normalise(array $data): array
     {
         $out = [];
-        foreach (['name', 'gstin', 'billing_address', 'shipping_address', 'payment_terms'] as $f) {
+        foreach (['name', 'gstin', 'billing_address', 'shipping_address', 'payment_terms', 'client_poc_name', 'client_poc_number'] as $f) {
             if (array_key_exists($f, $data)) {
                 $v = trim((string) $data[$f]);
                 $out[$f] = $f === 'gstin' ? (strtoupper(preg_replace('/\s+/', '', $v)) ?: null) : ($v === '' ? null : $v);
@@ -75,6 +76,9 @@ class PartyRequest extends FormRequest
             'payment_terms' => ['nullable', 'string', 'max:100'],
             // (02/12/2026) where the tax invoice page's Email button sends the invoice by default
             'email' => ['nullable', 'email', 'max:191'],
+            // (29/12/2026) the client's point of contact
+            'client_poc_name' => ['nullable', 'string', 'max:150'],
+            'client_poc_number' => ['nullable', 'regex:'.ProspectRequest::PHONE],
             'opening_balance' => ['nullable', 'numeric', 'min:0', 'max:9999999999999'],
             'opening_balance_type' => ['nullable', Rule::in(['DR', 'CR'])],
             'currency_id' => ['nullable', 'integer', Rule::exists('currencies', 'id')],
@@ -87,6 +91,7 @@ class PartyRequest extends FormRequest
         return [
             'gstin.regex' => 'Enter a 15 character GST no, for example 27AAACK1234F1Z5.',
             'gstin.unique' => 'Another party has this GST no (a deleted party keeps its GST no).',
+            'client_poc_number.regex' => 'Enter a phone number of 6 to 20 digits, for example +91 98220 00001.',
             'type.in' => 'Choose Customer, Supplier or Both.',
             'opening_balance.numeric' => 'Enter the opening balance as a number.',
         ];
@@ -95,6 +100,7 @@ class PartyRequest extends FormRequest
     public static function fieldAttributes(): array
     {
         return ['gstin' => 'GST no', 'billing_address' => 'billing address', 'shipping_address' => 'shipping address', 'payment_terms' => 'payment terms', 'email' => 'email',
+            'client_poc_name' => 'Client POC Name', 'client_poc_number' => 'Client POC Number',
             'opening_balance' => 'opening balance', 'opening_balance_type' => 'DR / CR', 'currency_id' => 'currency'];
     }
 }

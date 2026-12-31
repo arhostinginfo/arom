@@ -39,7 +39,7 @@ class AmcReturnRequest extends FormRequest
                 if (! is_array($row)) {
                     continue;
                 }
-                foreach (['amc_client_line_id', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty', 'quality', 'location_2'] as $f) {
+                foreach (['amc_client_line_id', 'amc_planter_id', 'planter_size', 'planter_qty', 'amc_plant_id', 'plant_qty', 'quality', 'location_2'] as $f) {
                     $row[$f] = $blank($row[$f] ?? null);
                 }
                 // (23/11/2026) quality is per row; a post with one quality for the entry (an older page) gives it to each row
@@ -69,8 +69,8 @@ class AmcReturnRequest extends FormRequest
         // (21/11/2026) The gardener must be an active AMC employee whose role is Gardener, as on the contract; the one
         // already on the entry may stay after a change in the master.
         $r = $this->route('return');
-        $keep = $r?->gardener_id;
-        $gardener = Rule::exists('amc_employees', 'id')->where(fn ($q) => $q->where('role', AmcEmployee::GARDENER)->where('status', 'Active')
+        // (29/12/2026) the operation manager too, from the same employees as the AMC Tracker's.
+        $person = fn (string $role, ?int $keep) => Rule::exists('amc_employees', 'id')->where(fn ($q) => $q->where('role', $role)->where('status', 'Active')
             ->when($keep, fn ($k) => $k->orWhere('id', $keep)));
         // A planter / plant from the master: an active one, or one already on this entry's rows.
         $master = function (string $table, string $column) use ($r) {
@@ -87,6 +87,7 @@ class AmcReturnRequest extends FormRequest
             'items.*.amc_client_line_id' => ['nullable', 'integer', Rule::exists('amc_client_lines', 'id')->where('amc_client_id', (int) $this->input('amc_client_id'))],
             'items.*.location_2' => ['nullable', 'string', 'max:150'], // a row without an entry: its own (24/11/2026)
             'items.*.amc_planter_id' => ['nullable', 'integer', $master('amc_planters', 'amc_planter_id')],
+            'items.*.planter_size' => ['nullable', 'string', 'max:50'], // (29/12/2026) typed
             'items.*.planter_qty' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'items.*.amc_plant_id' => ['nullable', 'integer', $master('amc_plants', 'amc_plant_id')],
             'items.*.plant_qty' => ['nullable', 'integer', 'min:1', 'max:1000000'],
@@ -96,7 +97,8 @@ class AmcReturnRequest extends FormRequest
             'replace_date' => ['nullable', 'date_format:d/m/Y'],
             'reported_by_id' => ['nullable', 'integer', Rule::exists('amc_employees', 'id')],
             'amc_type_id' => ['nullable', 'integer', Rule::exists('amc_types', 'id')],
-            'gardener_id' => ['nullable', 'integer', $gardener],
+            'operation_manager_id' => ['nullable', 'integer', $person(AmcEmployee::OPERATION_MANAGER, $r?->operation_manager_id)],
+            'gardener_id' => ['nullable', 'integer', $person(AmcEmployee::GARDENER, $r?->gardener_id)],
             'return_remark' => ['nullable', 'string', 'max:500'],
         ];
     }
@@ -195,12 +197,13 @@ class AmcReturnRequest extends FormRequest
             'items.*.plant_qty.*' => 'Enter the plant qty as a whole number from 1.',
             'items.*.quality.required' => 'Choose the quality.',
             'items.*.quality.in' => 'Choose the quality.',
+            'operation_manager_id.exists' => 'Choose an active AMC employee whose role is Operation Manager.',
             'gardener_id.exists' => 'Choose an active AMC employee whose role is Gardener.',
         ] + AmcClientRequest::rateMessages('items.*.rate');
     }
 
     public function attributes(): array
     {
-        return ['amc_client_id' => 'customer', 'reported_by_id' => 'reported by', 'amc_type_id' => 'AMC type'];
+        return ['amc_client_id' => 'customer', 'reported_by_id' => 'reported by', 'amc_type_id' => 'AMC type', 'items.*.planter_size' => 'planter size'];
     }
 }

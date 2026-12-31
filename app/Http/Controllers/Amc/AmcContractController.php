@@ -6,12 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Http\Controllers\LookupController;
 use App\Http\Requests\Amc\AmcContractRequest;
 use App\Http\Requests\Amc\AmcFileRequest;
+use App\Http\Requests\Crm\ImportRequest;
 use App\Models\ActivityLog;
 use App\Models\Amc\AmcClient;
 use App\Models\Amc\AmcContract;
 use App\Models\Amc\AmcEmployee;
 use App\Models\Amc\AmcFile;
 use App\Models\Amc\AmcType;
+use App\Services\Amc\AmcContractImport;
 use App\Services\Amc\AmcContractService;
 use App\Services\Amc\AmcFiles;
 use App\Services\Amc\AmcFileService;
@@ -90,6 +92,20 @@ class AmcContractController extends Controller
         $this->contracts->save($contract, $request->forDb(), $request->user());
 
         return redirect()->route('amc.contract.show', $contract)->with('toast', 'AMC contract '.$contract->number().' saved');
+    }
+
+    /** (29/12/2026) The import file: its columns are the fields of the page, one row per contract. */
+    public function template(): StreamedResponse
+    {
+        return Csv::download('amc-tracker-import-template.csv', array_values(AmcContractImport::COLUMNS), AmcContractImport::SAMPLE);
+    }
+
+    /** (29/12/2026) Adds the rows that are right; the others are listed on the page with their row number and reason. */
+    public function import(ImportRequest $request, AmcContractImport $import): RedirectResponse
+    {
+        $rows = Csv::read($request->file('file'), AmcContractImport::REQUIRED);
+
+        return redirect()->route('amc.contract.create')->with('amcImport', $import->run($rows, $request->user()));
     }
 
     public function destroy(Request $request, AmcContract $contract): RedirectResponse

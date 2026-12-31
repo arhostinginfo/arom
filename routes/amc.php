@@ -56,6 +56,7 @@ Route::middleware(['web', 'auth', 'active'])->prefix('amc')->name('amc.')->group
     // Type-ahead pickers.
     Route::get('lookup/clients', [AmcLookupController::class, 'clients'])->name('lookup.clients')->middleware('permission:amc-contract.view|amc-return.view|amc-client.view');
     Route::get('lookup/parties', [AmcLookupController::class, 'parties'])->name('lookup.parties')->middleware('permission:amc-client.add|amc-client.edit');
+    Route::get('lookup/parties/{party}/poc', [AmcLookupController::class, 'partyPoc'])->name('lookup.party-poc')->whereNumber('party')->middleware('permission:amc-client.add|amc-client.edit');
     Route::get('lookup/employees', [AmcLookupController::class, 'employees'])->name('lookup.employees')->middleware('permission:amc-contract.view|amc-return.view|amc-employee.view|amc-client.add|amc-client.edit');
 
     // Customer PO / AMC (amc.contract.*: the entry page) and the AMC list (amc.contracts.*), so the menu marks the right one.
@@ -65,6 +66,9 @@ Route::middleware(['web', 'auth', 'active'])->prefix('amc')->name('amc.')->group
     Route::post('contracts/purge-images', [$k, 'purge'])->name('contracts.purge')->middleware('permission:amc-contract.delete');
     Route::get('contract', [$k, 'index'])->name('contract.index')->middleware('permission:amc-contract.view');
     Route::get('contract/create', [$k, 'create'])->name('contract.create')->middleware('permission:amc-contract.add');
+    // (29/12/2026) Import: many contracts from one CSV file
+    Route::get('contract/import-template', [$k, 'template'])->name('contract.template')->middleware(['permission:amc-contract.add', 'throttle:downloads']);
+    Route::post('contract/import', [$k, 'import'])->name('contract.import')->middleware(['permission:amc-contract.add', 'throttle:downloads']);
     Route::post('contract', [$k, 'store'])->name('contract.store')->middleware('permission:amc-contract.add');
     Route::get('contract/{contract}', [$k, 'show'])->name('contract.show')->middleware('permission:amc-contract.view');
     Route::put('contract/{contract}', [$k, 'update'])->name('contract.update')->middleware('permission:amc-contract.edit');

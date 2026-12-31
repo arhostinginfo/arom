@@ -32,6 +32,8 @@
       @include('partials.sorth', ['label' => 'Name', 'key' => 'name'])
       @if ($cps->show('gstin'))<th>GST no</th>@endif
       <th>Type</th>
+      @if ($cps->show('client_poc_name'))<th>Client POC Name</th>@endif
+      @if ($cps->show('client_poc_number'))<th>Client POC Number</th>@endif
       @if ($cps->show('payment_terms'))<th>Payment terms</th>@endif
       @if ($cps->show('currency_id'))<th>Currency</th>@endif
       <th>Status</th>
@@ -42,12 +44,14 @@
         <td data-label="Name" class="wide"><a class="rowlink" href="{{ route('admin.parties.edit', $p) }}"><b>{{ $p->name }}</b></a></td>
         @if ($cps->show('gstin'))<td data-label="GST no" class="num">{{ $p->gstin }}</td>@endif
         <td data-label="Type">{{ $p->type }}</td>
+        @if ($cps->show('client_poc_name'))<td data-label="Client POC Name">{{ $p->client_poc_name }}</td>@endif
+        @if ($cps->show('client_poc_number'))<td data-label="Client POC Number" class="num">{{ $p->client_poc_number }}</td>@endif
         @if ($cps->show('payment_terms'))<td data-label="Payment terms">{{ $p->payment_terms }}</td>@endif
         @if ($cps->show('currency_id'))<td data-label="Currency">{{ $p->currency?->code }}</td>@endif
         <td data-label="Status"><span class="badge {{ $p->status === 'Active' ? 'b-ok' : 'b-neu' }}">{{ $p->status }}</span></td>
       </tr>
     @empty
-      <tr><td colspan="6"><div class="empty">{{ $q !== '' || $type || $status ? 'No parties match this search.' : 'No parties yet.' }}</div></td></tr>
+      <tr><td colspan="8"><div class="empty">{{ $q !== '' || $type || $status ? 'No parties match this search.' : 'No parties yet.' }}</div></td></tr>
     @endforelse
     </tbody>
   </table>

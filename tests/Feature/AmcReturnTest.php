@@ -99,7 +99,7 @@ class AmcReturnTest extends TestCase
 
         $csv = $this->actingAs($admin)->get(route('amc.returns.export'))->assertOk()->streamedContent();
         $rows = array_map('str_getcsv', array_filter(explode("\n", substr($csv, 3))));
-        $this->assertSame(['Entry no', 'Customer', 'Location', 'Location 2', 'Request date', 'Replace date', 'Reported by', 'AMC type', 'Planter', 'Planter qty', 'Plant', 'Plant size', 'Plant qty', 'Rate', 'Amount', 'Gardener', 'Return remark', 'Quality'], $rows[0]);
+        $this->assertSame(['Entry no', 'Customer', 'Location', 'Location 2', 'Request date', 'Replace date', 'Reported by', 'AMC type', 'Planter', 'Planter size', 'Planter qty', 'Plant', 'Plant size', 'Plant qty', 'Rate', 'Amount', 'Operation manager', 'Gardener', 'Return remark', 'Quality'], $rows[0]);
         $this->assertSame(['RR-0002', 'Rich Next', 'ASTP', '', '10/11/2026'], array_slice($rows[2], 0, 5));
 
         $r = AmcReturn::first();

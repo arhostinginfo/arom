@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\DB;
 /** Customer PO / AMC (21/11/2026): add, change and delete a contract. Each change writes its log row in the same transaction. */
 class AmcContractService
 {
-    public const FIELDS = ['amc_client_id', 'amc_type_id', 'start_date', 'end_date', 'billing_cycle', 'visit_plan', 'amount', 'operation_manager_id', 'gardener_id', 'status'];
+    public const FIELDS = ['amc_client_id', 'client_poc_name', 'client_poc_number', 'amc_type_id', 'start_date', 'end_date', 'billing_cycle', 'visit_plan', 'amount', 'operation_manager_id', 'gardener_id', 'status'];
 
     public function save(?AmcContract $c, array $data, User $actor): AmcContract
     {
@@ -59,6 +59,8 @@ class AmcContractService
 
         return [
             'Customer' => $c->client?->name,
+            'Client POC Name' => $c->client_poc_name,
+            'Client POC Number' => $c->client_poc_number,
             'AMC type' => $c->type?->name,
             'Start date' => $c->start_date?->format($df),
             'End date' => $c->end_date?->format($df),

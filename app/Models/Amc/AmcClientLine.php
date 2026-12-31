@@ -10,7 +10,7 @@ class AmcClientLine extends Model
 {
     protected $table = 'amc_client_lines';
 
-    protected $fillable = ['line_no', 'location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty', 'rate'];
+    protected $fillable = ['line_no', 'location_1', 'location_2', 'amc_planter_id', 'planter_size', 'planter_qty', 'amc_plant_id', 'plant_size', 'plant_qty', 'rate'];
 
     protected function casts(): array
     {

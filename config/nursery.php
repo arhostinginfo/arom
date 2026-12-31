@@ -39,6 +39,7 @@ return [
             'contact' => ['label' => 'Contact / POC', 'actions' => ['view', 'add', 'edit', 'delete'], 'module' => 'crm'],
         ],
         'Sales' => [
+            'sales-dashboard' => ['label' => 'Sales dashboard', 'actions' => ['view']], // (29/12/2026)
             // Delete on a tax invoice = cancel it: numbers stay in one unbroken series (D16, C12).
             'tax-invoice' => ['label' => 'Tax invoice', 'actions' => ['view', 'add', 'edit', 'delete']],
             'sales-order' => ['label' => 'Sales order', 'actions' => ['view', 'add', 'edit', 'delete']],
@@ -46,6 +47,7 @@ return [
             'sales-order-approval' => ['label' => 'Sales order approval', 'actions' => ['view', 'edit']],
         ],
         'Purchase' => [
+            'purchase-dashboard' => ['label' => 'Purchase dashboard', 'actions' => ['view']], // (29/12/2026)
             'grn' => ['label' => 'GRN entry', 'actions' => ['view', 'add', 'edit', 'delete']],
             // Edit = give the quality decision (Approved / Rejected) on a matched GRN, which brings its stock in (27/10/2026).
             'grn-quality' => ['label' => 'GRN quality approval', 'actions' => ['view', 'edit']],
@@ -83,12 +85,12 @@ return [
         'Admin' => '*',
         'Sales' => [
             'dashboard.view',
-            'enquiry.*', 'site-visit.*', 'quotation.*', 'customer-po.*', 'prospect.*', 'contact.*', 'tax-invoice.*', 'sales-order.*',
+            'enquiry.*', 'site-visit.*', 'quotation.*', 'customer-po.*', 'prospect.*', 'contact.*', 'sales-dashboard.view', 'tax-invoice.*', 'sales-order.*',
             'reports-crm.view', 'reports-sales.view',
         ],
         'Purchase' => [
             'dashboard.view',
-            'grn.*', 'purchase-order.*', 'stock-transfer.*',
+            'purchase-dashboard.view', 'grn.*', 'purchase-order.*', 'stock-transfer.*',
             'reports-purchase.view',
         ],
         'Accounts' => [
@@ -114,11 +116,13 @@ return [
             ['title' => 'Contacts', 'perm' => 'contact.view', 'route' => 'crm.contacts.index', 'match' => 'crm.contacts.*'],
         ]],
         ['group' => 'Modules', 'key' => 'sales', 'icon' => 'receipt', 'title' => 'Sales', 'reports' => 'Sales', 'subs' => [
+            ['title' => 'Dashboard', 'perm' => 'sales-dashboard.view', 'route' => 'sales.dashboard', 'match' => 'sales.dashboard'], // (29/12/2026)
             // Sales order and tax invoice are one page (SALES A24); each item opens it at its own card.
             ['title' => 'Tax Invoice', 'perm' => 'tax-invoice.view', 'route' => 'sales.invoices.index', 'match' => 'sales.invoices.*'],
             ['title' => 'Sales Order', 'perm' => 'sales-order.view', 'route' => 'sales.orders.index', 'match' => 'sales.orders.*'],
         ]],
         ['group' => 'Modules', 'key' => 'purchase', 'icon' => 'cart', 'title' => 'Purchase', 'reports' => 'Purchase', 'subs' => [
+            ['title' => 'Dashboard', 'perm' => 'purchase-dashboard.view', 'route' => 'purchase.dashboard', 'match' => 'purchase.dashboard'], // (29/12/2026)
             // Built 27/10/2026; "preview" keeps /app/grn (the old sample screen's address) behind the same right.
             ['title' => 'GRN Entry', 'perm' => 'grn.view', 'route' => 'purchase.grns.index', 'match' => 'purchase.grns.*', 'preview' => 'grn'],
             // Built 27/10/2026; "preview" keeps /app/po (the old sample screen's address) behind the same right.
@@ -459,6 +463,9 @@ return [
                 'shipping_address' => ['label' => 'Shipping address', 'required' => false],
                 'payment_terms' => ['label' => 'Payment terms', 'required' => false],
                 'email' => ['label' => 'Email', 'required' => false],
+                // (29/12/2026) the client's point of contact, shown on the AMC Client Inventory
+                'client_poc_name' => ['label' => 'Client POC Name', 'required' => false],
+                'client_poc_number' => ['label' => 'Client POC Number', 'required' => false],
                 'opening' => ['label' => 'Opening balance and DR / CR', 'required' => false, 'inputs' => ['opening_balance', 'opening_balance_type']],
                 'currency_id' => ['label' => 'Currency', 'required' => false],
                 'status' => ['label' => 'Status', 'required' => true, 'fixed' => true],

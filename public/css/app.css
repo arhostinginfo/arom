@@ -4,6 +4,8 @@
 .side a.it{color:inherit}
 .ferr{font-size:var(--fs-caption);color:var(--error-700);display:flex;gap:4px;align-items:center}
 .ferr .ico{width:13px;height:13px}
+/* (30/12/2026) Stock transfer: its two live warnings stay hidden until they apply (.ferr sets display). */
+#stSameUnit[hidden],.ferr[data-over][hidden]{display:none}
 .alert{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:var(--radius-md);font-size:var(--fs-small);margin-bottom:14px;border:1px solid}
 .alert .ico{width:16px;height:16px;flex:none;margin-top:1px}
 .alert.err{background:var(--error-50);color:var(--error-700);border-color:color-mix(in srgb,var(--error-600) 25%,transparent)}

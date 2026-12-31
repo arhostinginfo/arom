@@ -29,6 +29,9 @@ class PartyService
         'opening_balance_type' => 'DR / CR',
         'currency' => 'Currency',
         'status' => 'Status',
+        // (29/12/2026) last, so files made with the earlier template still import
+        'client_poc_name' => 'Client POC Name',
+        'client_poc_number' => 'Client POC Number',
     ];
 
     /** Records that point at a party (table.column). */
@@ -152,6 +155,8 @@ class PartyService
             'Shipping address' => $p->shipping_address,
             'Payment terms' => $p->payment_terms,
             'Email' => $p->email,
+            'Client POC Name' => $p->client_poc_name,
+            'Client POC Number' => $p->client_poc_number,
             'Opening balance' => $p->exists || $p->opening_balance ? number_format((float) $p->opening_balance, 2, '.', '').' '.$p->opening_balance_type : null,
             'Currency' => $p->currency_id ? Currency::find($p->currency_id)?->code : null,
             'Status' => $p->status,

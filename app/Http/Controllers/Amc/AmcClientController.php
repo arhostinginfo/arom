@@ -37,7 +37,7 @@ class AmcClientController extends Controller
     {
         $q = LookupController::term($request);
         $vertical = $request->integer('vertical') ?: null;
-        $query = AmcClient::query()->with(['vertical:id,name', 'gardener:id,name,code', 'activeContract.gardener:id,name,code'])->withCount('lines')
+        $query = AmcClient::query()->with(['vertical:id,name', 'party:id,client_poc_name,client_poc_number', 'gardener:id,name,code', 'activeContract.gardener:id,name,code'])->withCount('lines')
             ->when($vertical, fn ($w) => $w->where('amc_vertical_id', $vertical))
             ->when($q !== '', fn ($w) => $w->where('name', 'like', LookupController::prefix($q)));
         [$sort, $dir] = ListQuery::sort($query, $request, ['name' => 'name', 'updated' => 'updated_at']);
@@ -79,8 +79,8 @@ class AmcClientController extends Controller
         // (28/11/2026) with each entry's Rate (its own, else the Plant master's)
         $rows = AmcClient::query()->with(['vertical:id,name', 'lines.planter:id,name', 'lines.plant:id,name,rate'])->lazyById(500)
             ->flatMap(fn (AmcClient $c) => $c->lines->isEmpty()
-                ? [[$c->name, $c->vertical?->name, '', '', '', '', '', '', '']]
-                : $c->lines->map(fn (AmcClientLine $l) => [$c->name, $c->vertical?->name, $l->location_1, $l->location_2, $l->planter?->name, $l->planter_qty, $l->plant?->name, $l->plant_qty,
+                ? [[$c->name, $c->vertical?->name, '', '', '', '', '', '', '', '', '']]
+                : $c->lines->map(fn (AmcClientLine $l) => [$c->name, $c->vertical?->name, $l->location_1, $l->location_2, $l->planter?->name, $l->planter_size, $l->planter_qty, $l->plant?->name, $l->plant_size, $l->plant_qty,
                     ($rate = $l->effectiveRate()) !== null ? Money::indian($rate, 2) : ''])->all());
 
         return Csv::download('amc-clients-'.now()->format('Y-m-d').'.csv', array_values(AmcClientService::COLUMNS), $rows);
@@ -89,9 +89,9 @@ class AmcClientController extends Controller
     public function template(): StreamedResponse
     {
         return Csv::download('amc-client-import-template.csv', array_values(AmcClientService::COLUMNS), [
-            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '10', 'Money Plant', '10', '120.50'],
-            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', 'Rose', '20', ''],
-            ['Rich Next', 'AMC', 'ASTP', '', '', '', 'Rose', '10', ''],
+            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 5 - Lobby', 'Ceramic round 12 inch', '12 inch', '10', 'Money Plant', '2 ft', '10', '120.50'],
+            ['Smart Work', 'AMC + Rental', 'Tower A', 'Floor 6 - Cafeteria', '', '', '', 'Rose', '5 ft', '20', ''],
+            ['Rich Next', 'AMC', 'ASTP', '', '', '', '', 'Rose', '', '10', ''],
         ]);
     }
 
@@ -131,6 +131,8 @@ class AmcClientController extends Controller
             'lines' => $client->lines->map(fn (AmcClientLine $l) => [
                 'id' => $l->id, 'line_no' => $l->line_no, 'label' => $l->locationLabel(), 'location_1' => $l->location_1, 'location_2' => $l->location_2,
                 'planter' => $l->planter?->name, 'planter_id' => $l->amc_planter_id, 'planter_qty' => $l->planter_qty, 'plant' => $l->plant?->label(), 'plant_id' => $l->amc_plant_id, 'plant_qty' => $l->plant_qty,
+                // (29/12/2026) the sizes typed on the client's row; 'plant_size' below stays the Plant master's, for Return & Replace
+                'line_planter_size' => $l->planter_size, 'line_plant_size' => $l->plant_size,
                 // (23/11/2026) for the Return & Replace row: the plant's name, size and rate from the Plant master
                 'plant_name' => $l->plant?->name, 'plant_size' => $sv($l) ? $sv($l)->plant_size : $l->plant?->size, 'plant_rate' => $sv($l) ? $sv($l)->rate : $l->effectiveRate(), // (28/11/2026) the entry's own Rate, else the Plant master's
                 'replaced' => $done[$l->id] ?? $none,
@@ -156,6 +158,8 @@ class AmcClientController extends Controller
 
         return view('amc.clients.form', [
             'client' => $client,
+            // (29/12/2026) the customer whose point of contact (Party master) is shown
+            'pocParty' => $party ? \App\Models\Party::withTrashed()->find((int) $party, ['id', 'client_poc_name', 'client_poc_number']) : null,
             'verticals' => AmcVertical::forPicker(old('amc_vertical_id', $client->amc_vertical_id))->get(),
             'planters' => AmcPlanter::query()->where(fn ($w) => $w->where('is_active', true)->orWhereIn('id', $keepPlanters))->orderBy('name')->get(),
             // (22/11/2026) Customer name: active customers of the Party master not yet in the AMC Client Inventory

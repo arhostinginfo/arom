@@ -30,7 +30,7 @@ class AmcContract extends Model
 
     protected $table = 'amc_contracts';
 
-    protected $fillable = ['amc_client_id', 'amc_type_id', 'start_date', 'end_date', 'billing_cycle', 'visit_plan', 'amount', 'operation_manager_id', 'gardener_id', 'status'];
+    protected $fillable = ['amc_client_id', 'client_poc_name', 'client_poc_number', 'amc_type_id', 'start_date', 'end_date', 'billing_cycle', 'visit_plan', 'amount', 'operation_manager_id', 'gardener_id', 'status'];
 
     protected function casts(): array
     {

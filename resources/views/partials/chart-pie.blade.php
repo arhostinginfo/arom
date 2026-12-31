@@ -1,6 +1,6 @@
 {{-- Pie chart from App\Support\Charts::pie(): the drawing plus a legend with the numbers, so it reads without colour. --}}
 @if (! $c['total'])
-  <div class="empty">No enquiries this year yet.</div>
+  <div class="empty">{{ $empty ?? 'No enquiries this year yet.' }}</div>
 @else
 <div class="piewrap">
   <svg viewBox="0 0 100 100" class="pie" role="img" aria-label="{{ $label }}">

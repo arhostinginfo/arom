@@ -26,7 +26,7 @@
   <table class="atable rtable">
     <thead><tr>
       @include('partials.sorth', ['label' => 'Customer name', 'key' => 'name'])
-      <th>Business segment</th><th class="r">Lines</th><th>Gardener</th>
+      <th>Business segment</th><th>Client POC</th><th class="r">Lines</th><th>Gardener</th>
       @include('partials.sorth', ['label' => 'Updated', 'key' => 'updated'])
     </tr></thead>
     <tbody>
@@ -34,12 +34,13 @@
       <tr class="clk" onclick="location.href='{{ route('amc.clients.edit', $c) }}'">
         <td data-label="Customer name" class="wide"><a class="rowlink" href="{{ route('amc.clients.edit', $c) }}"><b>{{ $c->name }}</b></a></td>
         <td data-label="Business segment">{{ $c->vertical?->name }}</td>
+        <td data-label="Client POC">{{ $c->party?->client_poc_name }}@if ($c->party?->client_poc_number)<div class="cap muted num">{{ $c->party->client_poc_number }}</div>@endif</td>
         <td data-label="Lines" class="r num">{{ $c->lines_count }}</td>
         <td data-label="Gardener">{{ $c->gardener?->name ?? $c->activeContract?->gardener?->name }}</td>
         <td data-label="Updated" class="num">{{ $c->updated_at?->format(config('nursery.date_format')) }}</td>
       </tr>
     @empty
-      <tr><td colspan="5"><div class="empty">{{ $q !== '' || $vertical ? 'No clients match this search.' : 'No AMC clients yet.' }}</div></td></tr>
+      <tr><td colspan="6"><div class="empty">{{ $q !== '' || $vertical ? 'No clients match this search.' : 'No AMC clients yet.' }}</div></td></tr>
     @endforelse
     </tbody>
   </table>
@@ -49,7 +50,7 @@
 @can('amc-client-import.add')
   @include('crm.partials.import', [
     'id' => 'importLayer', 'title' => 'Import AMC clients', 'action' => route('amc.clients.import'), 'template' => route('amc.clients.template'),
-    'help' => '<p>One row per location line. Rows with the same Customer name make one client with several lines. Customer name and Business segment are needed; Location 1, Location 2, Planter, Planter qty, Plant and Plant qty are optional. Business segment, Planter and Plant must match their AMC masters by name. A customer already in the master is not imported again: change it on its page.</p><p>The whole file is checked first. If anything is wrong, nothing is saved and the rows to fix are listed.</p>',
+    'help' => '<p>One row per location line. Rows with the same Customer name make one client with several lines. Customer name and Business segment are needed; Location 1, Location 2, Planter, Planter size, Planter qty, Plant, Plant size, Plant qty and Rate are optional. Business segment, Planter and Plant must match their AMC masters by name. A customer already in the master is not imported again: change it on its page.</p><p>The whole file is checked first. If anything is wrong, nothing is saved and the rows to fix are listed.</p>',
   ])
 @endcan
 @endsection

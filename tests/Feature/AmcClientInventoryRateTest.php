@@ -64,8 +64,8 @@ class AmcClientInventoryRateTest extends TestCase
         $this->assertSame('1200.50', $this->actingAs($admin)->getJson(route('amc.clients.info', $c))->json('lines.0.plant_rate'));
         $csv = $this->actingAs($admin)->get(route('amc.clients.export'))->streamedContent();
         $rows = array_map('str_getcsv', array_filter(explode("\n", substr($csv, 3))));
-        $this->assertSame('Rate', $rows[0][8]);
-        $this->assertSame(['1,200.50', ''], [$rows[1][8], $rows[2][8]]);
+        $this->assertSame('Rate', $rows[0][10]);
+        $this->assertSame(['1,200.50', ''], [$rows[1][10], $rows[2][10]]);
     }
 
     public function test_new_client_page_and_refused_save_keep_the_typed_rate(): void
@@ -129,7 +129,7 @@ class AmcClientInventoryRateTest extends TestCase
         $this->assertStringContainsString('name="lines[1][rate]" value="45.00"', $html);
         $csv = $this->actingAs($admin)->get(route('amc.clients.export'))->streamedContent();
         $rows = array_map('str_getcsv', array_filter(explode("\n", substr($csv, 3))));
-        $this->assertSame(['1,250.50', '45.00'], [$rows[1][8], $rows[2][8]]);
+        $this->assertSame(['1,250.50', '45.00'], [$rows[1][10], $rows[2][10]]);
 
         // a post from a page without the Rate box (left open over the change) keeps the saved rate
         $this->actingAs($admin)->put(route('amc.clients.update', $c), $this->clientHead($c) + ['lines' => [

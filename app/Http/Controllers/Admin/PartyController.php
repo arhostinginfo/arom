@@ -80,7 +80,7 @@ class PartyController extends Controller
     {
         $rows = Party::query()->with('currency:id,code')->lazyById(1000)->map(fn (Party $p) => [
             $p->name, $p->gstin, $p->type, $p->billing_address, $p->shipping_address, $p->payment_terms,
-            $p->opening_balance, $p->opening_balance_type, $p->currency?->code, $p->status,
+            $p->opening_balance, $p->opening_balance_type, $p->currency?->code, $p->status, $p->client_poc_name, $p->client_poc_number,
         ]);
 
         return Csv::download('parties-'.now()->format('Y-m-d').'.csv', array_values(PartyService::COLUMNS), $rows);
@@ -89,7 +89,7 @@ class PartyController extends Controller
     public function template(): StreamedResponse
     {
         return Csv::download('party-import-template.csv', array_values(PartyService::COLUMNS), [
-            ['Apex Auto Components', '27AABCA1234F1Z5', 'Customer', 'Plot 12, MIDC Chakan, Pune 410501', 'Gate 2, Plot 12, MIDC Chakan, Pune 410501', '30 days', '0', 'DR', 'INR', 'Active'],
+            ['Apex Auto Components', '27AABCA1234F1Z5', 'Customer', 'Plot 12, MIDC Chakan, Pune 410501', 'Gate 2, Plot 12, MIDC Chakan, Pune 410501', '30 days', '0', 'DR', 'INR', 'Active', 'Rahul Patil', '+91 98220 00001'],
         ]);
     }
 

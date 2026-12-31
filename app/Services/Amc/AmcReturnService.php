@@ -18,7 +18,7 @@ class AmcReturnService
 {
     // (23/11/2026) The entry's own fields; the planter, plant, quantities and rate are on its rows.
     // (23/11/2026) Quality is on each row now.
-    public const FIELDS = ['amc_client_id', 'request_date', 'replace_date', 'reported_by_id', 'amc_type_id', 'gardener_id', 'return_remark'];
+    public const FIELDS = ['amc_client_id', 'request_date', 'replace_date', 'reported_by_id', 'amc_type_id', 'operation_manager_id', 'gardener_id', 'return_remark'];
 
     public function save(?AmcReturn $r, array $data, User $actor): AmcReturn
     {
@@ -69,6 +69,7 @@ class AmcReturnService
                     'amc_client_line_id' => $row['line']?->id,
                     'location_2' => $row['line'] ? $row['line']->location_2 : ($row['location_2'] ?? null), // (24/11/2026, test fix) a row without an entry keeps its own
                     'amc_planter_id' => $row['planter'],
+                    'planter_size' => $row['planter_size'] ?? null, // (29/12/2026) typed
                     'planter_qty' => $row['planter'] ? ($row['planter_qty'] ?? null) : null,
                     'amc_plant_id' => $row['plant'],
                     'plant_size' => $old ? $old->plant_size : $plant?->size,
@@ -123,7 +124,7 @@ class AmcReturnService
 
     public function snapshot(AmcReturn $r): array
     {
-        $r->loadMissing(['client', 'reportedBy', 'type', 'gardener', 'items.planter', 'items.plant']);
+        $r->loadMissing(['client', 'reportedBy', 'type', 'operationManager', 'gardener', 'items.planter', 'items.plant']);
         $df = config('nursery.date_format');
         $snap = [
             'Customer' => $r->client?->name,
@@ -132,6 +133,7 @@ class AmcReturnService
             'Replace date' => $r->replace_date?->format($df),
             'Reported by' => $r->reportedBy?->label(),
             'AMC type' => $r->type?->name,
+            'Operation manager' => $r->operationManager?->label(),
             'Gardener' => $r->gardener?->label(),
             'Return remark' => $r->return_remark,
         ];

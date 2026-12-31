@@ -14,7 +14,10 @@ use Illuminate\Validation\Validator;
  */
 class AmcClientRequest extends FormRequest
 {
-    /** Lines on one form: 7 fields each stays well inside PHP's max_input_vars (1,000). Import has no such limit. */
+    /**
+     * Lines on one form, to stay inside PHP's max_input_vars (1,000); amc.js leaves out empty size boxes, and a form that is
+     * too large is refused whole by EnsureFormIsComplete. Import has no such limit.
+     */
     public const MAX_LINES = 120;
 
     /** A customer typed by name (no party picked) that is not an active customer of the Party master. */
@@ -54,7 +57,9 @@ class AmcClientRequest extends FormRequest
                     $l['rate'] = null;
                 }
             }
-            $filled = array_filter(array_intersect_key($l, array_flip(['location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty'])), fn ($v) => $v !== null);
+            // (29/12/2026) an empty size box is not sent (see amc.js): it is empty
+            $l += ['planter_size' => null, 'plant_size' => null];
+            $filled = array_filter(array_intersect_key($l, array_flip(['location_1', 'location_2', 'amc_planter_id', 'planter_size', 'planter_qty', 'amc_plant_id', 'plant_size', 'plant_qty'])), fn ($v) => $v !== null);
             if ($filled) {
                 $lines[$k] = $l;
             }
@@ -115,8 +120,10 @@ class AmcClientRequest extends FormRequest
             'lines.*.location_1' => ['nullable', 'string', 'max:150'],
             'lines.*.location_2' => ['nullable', 'string', 'max:150'],
             'lines.*.amc_planter_id' => ['nullable', 'integer', Rule::exists('amc_planters', 'id')],
+            'lines.*.planter_size' => ['nullable', 'string', 'max:50'],
             'lines.*.planter_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'lines.*.amc_plant_id' => ['nullable', 'integer', Rule::exists('amc_plants', 'id')],
+            'lines.*.plant_size' => ['nullable', 'string', 'max:50'],
             'lines.*.plant_qty' => ['nullable', 'integer', 'min:0', 'max:1000000'],
             'lines.*.rate' => self::rateRules(), // (28/11/2026)
         ];
@@ -171,8 +178,8 @@ class AmcClientRequest extends FormRequest
         return [
             'name' => 'customer name', 'amc_vertical_id' => 'business segment',
             'lines.*.location_1' => 'location 1', 'lines.*.location_2' => 'location 2',
-            'lines.*.amc_planter_id' => 'planter', 'lines.*.planter_qty' => 'planter qty',
-            'lines.*.amc_plant_id' => 'plant', 'lines.*.plant_qty' => 'plant qty', 'lines.*.rate' => 'rate',
+            'lines.*.amc_planter_id' => 'planter', 'lines.*.planter_size' => 'planter size', 'lines.*.planter_qty' => 'planter qty',
+            'lines.*.amc_plant_id' => 'plant', 'lines.*.plant_size' => 'plant size', 'lines.*.plant_qty' => 'plant qty', 'lines.*.rate' => 'rate',
         ];
     }
 

@@ -239,6 +239,10 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::get('po/create', fn (\Illuminate\Http\Request $r) => redirect()->to(route('crm.customer-pos.create').($r->getQueryString() ? '?'.$r->getQueryString() : ''), 301));
     Route::get('po/{id}', fn (string $id) => redirect()->route('crm.customer-pos.show', (int) $id, 301))->whereNumber('id');
 
+    // Dashboards of Sales and Purchase (29/12/2026), each with its own right.
+    Route::get('sales/dashboard', [\App\Http\Controllers\ModuleDashboardController::class, 'sales'])->name('sales.dashboard')->middleware('permission:sales-dashboard.view');
+    Route::get('purchase/dashboard', [\App\Http\Controllers\ModuleDashboardController::class, 'purchase'])->name('purchase.dashboard')->middleware('permission:purchase-dashboard.view');
+
     // Sales (SALES tab, built 15/10/2026): tax invoice and sales order on one page (A24).
     Route::prefix('sales')->name('sales.')->group(function () {
         Route::get('invoices', [SalesInvoiceController::class, 'index'])->name('invoices.index')->middleware('permission:tax-invoice.view');

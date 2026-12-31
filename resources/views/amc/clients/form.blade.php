@@ -5,7 +5,7 @@
   $canSave = $isNew ? $u->can('amc-client.add') : $u->can('amc-client.edit');
   $v = fn ($f) => old($f, $client->{$f});
   // (28/11/2026) each entry's Rate: its own, else (saved before the Rate was typed) the Plant master's
-  $lines = old('lines') ?? $client->lines->map(fn ($l) => $l->only(['id', 'location_1', 'location_2', 'amc_planter_id', 'planter_qty', 'amc_plant_id', 'plant_qty'])
+  $lines = old('lines') ?? $client->lines->map(fn ($l) => $l->only(['id', 'location_1', 'location_2', 'amc_planter_id', 'planter_size', 'planter_qty', 'amc_plant_id', 'plant_size', 'plant_qty'])
       + ['rate' => $l->rate ?? ($l->amc_plant_id ? $plants->firstWhere('id', $l->amc_plant_id)?->rate : null)])->all();
   if (! $lines) { $lines = [[]]; }
   $contractGardener = $client->activeContract?->gardener;
@@ -48,6 +48,17 @@
           @endif
           @include('partials.ferr', ['name' => 'party_id'])
           @include('partials.ferr', ['name' => 'name'])
+        </div>
+        {{-- (29/12/2026) The customer's point of contact, shown from the Party master (entered there, not here). --}}
+        <div class="field">
+          <label for="amcPocName">Client POC Name</label>
+          <input class="inp" id="amcPocName" value="{{ $pocParty?->client_poc_name }}" readonly data-poc-url="{{ route('amc.lookup.party-poc', ['party' => '__ID__']) }}">
+          <span class="hint txt">From the Party master.</span>
+        </div>
+        <div class="field">
+          <label for="amcPocNumber">Client POC Number</label>
+          <input class="inp" id="amcPocNumber" value="{{ $pocParty?->client_poc_number }}" readonly>
+          <span class="hint txt">From the Party master.</span>
         </div>
         <div class="field">
           <label for="amc_vertical_id">Business segment<span class="req">*</span></label>
@@ -98,13 +109,13 @@
             </div>
             <div class="tablecard" style="overflow-x:auto">
               <table class="atable lines rtable">
-                <thead><tr><th style="min-width:150px">Location 2</th><th style="min-width:150px">Planter</th><th class="r" style="min-width:90px">Planter qty</th><th style="min-width:150px">Plant</th><th class="r" style="min-width:90px">Plant qty</th><th class="r" style="min-width:90px">Rate (₹)</th><th class="r" style="min-width:100px">Amount (₹)</th><th><span class="sr">Remove</span></th></tr></thead>
+                <thead><tr><th style="min-width:150px">Location 2</th><th style="min-width:150px">Planter</th><th style="min-width:100px">Planter size</th><th class="r" style="min-width:90px">Planter qty</th><th style="min-width:150px">Plant</th><th style="min-width:100px">Plant size</th><th class="r" style="min-width:90px">Plant qty</th><th class="r" style="min-width:90px">Rate (₹)</th><th class="r" style="min-width:100px">Amount (₹)</th><th><span class="sr">Remove</span></th></tr></thead>
                 <tbody data-rows>
                   @foreach ($rows as $i => $l)
                     @include('amc.clients.line-row', ['i' => $i, 'l' => $l, 'loc1' => $loc1])
                   @endforeach
                 </tbody>
-                <tfoot><tr><td colspan="6" class="r"><b>Location total</b></td><td class="r num"><b data-inv-loctotal>{{ \App\Support\Money::indian($locTotal($rows), 2) }}</b></td><td></td></tr></tfoot>
+                <tfoot><tr><td colspan="8" class="r"><b>Location total</b></td><td class="r num"><b data-inv-loctotal>{{ \App\Support\Money::indian($locTotal($rows), 2) }}</b></td><td></td></tr></tfoot>
               </table>
             </div>
             @if ($canSave)<div><button class="btn gh sm" type="button" data-add-row><svg class="ico"><use href="#i-plus"/></svg>Add row under this location</button></div>@endif
@@ -114,7 +125,7 @@
       <div class="amcinvtotal r"><b>Total amount (₹): <span id="amcInvTotal">{{ \App\Support\Money::indian(array_sum(array_map($locTotal, $groups)), 2) }}</span></b></div>
       @include('partials.ferr', ['name' => 'lines'])
       @if ($canSave)<div><button class="btn add sm" type="button" data-add-loc><svg class="ico"><use href="#i-plus"/></svg>Add Location</button></div>@endif
-      <div class="ruleh"><svg class="ico"><use href="#i-info"/></svg><span>Fields marked * are mandatory. The customer name cannot repeat. Type each Location once (for example "Tower A") and add its entries below it: Location 2 (for example "Floor 5 - Lobby"), a planter and a plant with their quantities. An empty entry is not saved. Planter and Plant come from their AMC masters. Rate (₹) is filled from the Plant master when a plant is chosen and can be changed; Amount is Rate × Plant qty.</span></div>
+      <div class="ruleh"><svg class="ico"><use href="#i-info"/></svg><span>Fields marked * are mandatory. The customer name cannot repeat. Type each Location once (for example "Tower A") and add its entries below it: Location 2 (for example "Floor 5 - Lobby"), a planter and a plant with their sizes and quantities. An empty entry is not saved. Planter and Plant come from their AMC masters. Rate (₹) is filled from the Plant master when a plant is chosen and can be changed; Amount is Rate × Plant qty.</span></div>
       </fieldset>
     </div>
   </div>
@@ -135,9 +146,9 @@
     </div>
     <div class="tablecard" style="overflow-x:auto">
       <table class="atable lines rtable">
-        <thead><tr><th style="min-width:150px">Location 2</th><th style="min-width:150px">Planter</th><th class="r" style="min-width:90px">Planter qty</th><th style="min-width:150px">Plant</th><th class="r" style="min-width:90px">Plant qty</th><th class="r" style="min-width:90px">Rate (₹)</th><th class="r" style="min-width:100px">Amount (₹)</th><th><span class="sr">Remove</span></th></tr></thead>
+        <thead><tr><th style="min-width:150px">Location 2</th><th style="min-width:150px">Planter</th><th style="min-width:100px">Planter size</th><th class="r" style="min-width:90px">Planter qty</th><th style="min-width:150px">Plant</th><th style="min-width:100px">Plant size</th><th class="r" style="min-width:90px">Plant qty</th><th class="r" style="min-width:90px">Rate (₹)</th><th class="r" style="min-width:100px">Amount (₹)</th><th><span class="sr">Remove</span></th></tr></thead>
         <tbody data-rows></tbody>
-        <tfoot><tr><td colspan="6" class="r"><b>Location total</b></td><td class="r num"><b data-inv-loctotal>0.00</b></td><td></td></tr></tfoot>
+        <tfoot><tr><td colspan="8" class="r"><b>Location total</b></td><td class="r num"><b data-inv-loctotal>0.00</b></td><td></td></tr></tfoot>
       </table>
     </div>
     <div><button class="btn gh sm" type="button" data-add-row><svg class="ico"><use href="#i-plus"/></svg>Add row under this location</button></div>
