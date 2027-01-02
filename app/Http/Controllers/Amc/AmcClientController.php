@@ -109,7 +109,7 @@ class AmcClientController extends Controller
      */
     public function info(Request $request, AmcClient $client): JsonResponse
     {
-        $client->load(['vertical:id,name', 'gardener:id,name,code,role,status', 'lines.planter:id,name', 'lines.plant:id,name,size,rate', 'activeContract.type:id,name', 'activeContract.gardener:id,name,code']);
+        $client->load(['vertical:id,name', 'party:id,client_poc_name,client_poc_number', 'gardener:id,name,code,role,status', 'lines.planter:id,name', 'lines.plant:id,name,size,rate', 'activeContract.type:id,name', 'activeContract.gardener:id,name,code']);
         $c = $client->activeContract;
         // (23/11/2026, test fix) the Return & Replace edit page leaves out the return being edited, also when the customer is re-picked
         $done = \App\Services\Amc\AmcReturnService::replaceStatus($client->id, $request->integer('except') ?: null);
@@ -126,6 +126,8 @@ class AmcClientController extends Controller
             'id' => $client->id,
             'name' => $client->name,
             'segment' => $client->vertical?->name,
+            // (31/12/2026) the customer's point of contact in the Party master: the AMC Tracker fills it in
+            'poc_name' => $client->party?->client_poc_name, 'poc_number' => $client->party?->client_poc_number,
             // (22/11/2026) the client's own gardener: a new contract starts with them
             'gardener_id' => $g?->id, 'gardener' => $g?->label(),
             'lines' => $client->lines->map(fn (AmcClientLine $l) => [

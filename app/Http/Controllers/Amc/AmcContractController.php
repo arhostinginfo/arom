@@ -71,8 +71,11 @@ class AmcContractController extends Controller
     public function create(Request $request): View
     {
         $client = $request->integer('client') ?: null;
+        // (31/12/2026) opened for a customer ("New contract"): its point of contact comes from the Party master
+        $party = $client ? AmcClient::with('party:id,client_poc_name,client_poc_number')->find($client)?->party : null;
 
-        return $this->form(new AmcContract(['status' => AmcContract::ACTIVE, 'billing_cycle' => 'Monthly', 'amc_client_id' => $client]));
+        return $this->form(new AmcContract(['status' => AmcContract::ACTIVE, 'billing_cycle' => 'Monthly', 'amc_client_id' => $client,
+            'client_poc_name' => $party?->client_poc_name, 'client_poc_number' => $party?->client_poc_number]));
     }
 
     public function show(AmcContract $contract): View

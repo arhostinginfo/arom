@@ -69,11 +69,13 @@
         <div class="field">
           <label for="client_poc_name">Client POC Name</label>
           <input class="inp @error('client_poc_name') err @enderror" id="client_poc_name" name="client_poc_name" value="{{ $v('client_poc_name') }}" maxlength="150">
+          <span class="hint txt">Filled in from the Party master; you can change it.</span>
           @include('partials.ferr', ['name' => 'client_poc_name'])
         </div>
         <div class="field">
           <label for="client_poc_number">Client POC Number</label>
           <input class="inp @error('client_poc_number') err @enderror" id="client_poc_number" name="client_poc_number" type="tel" inputmode="tel" value="{{ $v('client_poc_number') }}" maxlength="20" placeholder="e.g. +91 98220 00001">
+          <span class="hint txt">Filled in from the Party master; you can change it.</span>
           @include('partials.ferr', ['name' => 'client_poc_number'])
         </div>
         <div class="field amcdates">

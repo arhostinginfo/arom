@@ -113,6 +113,20 @@ class AmcChangeListTest extends TestCase
         $this->assertSame(['14 inch', '6 ft'], [$x->planter_size, $x->plant_size]);
     }
 
+    /** (31/12/2026) choosing the customer in the AMC Tracker fills the POC in from the Party master */
+    public function test_tracker_gets_the_poc_of_the_customer_from_the_party_master(): void
+    {
+        $this->actingAs($this->admin());
+        $c = $this->amcClient('Smart Work');
+        $c->party->forceFill(['client_poc_name' => 'Rahul Patil', 'client_poc_number' => '+91 98220 00001'])->save();
+        $this->getJson(route('amc.clients.info', $c))->assertOk()->assertJson(['poc_name' => 'Rahul Patil', 'poc_number' => '+91 98220 00001']);
+        $this->get(route('amc.contract.create', ['client' => $c->id]))->assertOk()->assertSee('name="client_poc_name" value="Rahul Patil"', false)->assertSee('value="+91 98220 00001"', false);
+
+        $none = $this->amcClient('Rich Next');
+        $this->getJson(route('amc.clients.info', $none))->assertOk()->assertJson(['poc_name' => null, 'poc_number' => null]);
+        $this->get(route('amc.contract.create', ['client' => $none->id]))->assertOk()->assertSee('name="client_poc_name" value=""', false);
+    }
+
     public function test_tracker_poc_saves_and_shows(): void
     {
         $this->actingAs($this->admin());

@@ -129,10 +129,17 @@ function clientInfo(url,id){
 /* AMC Tracker (was Customer PO / AMC): picking the customer shows its segment and location / planter / plant table. */
 var cSel=$('#amc_client_id[data-info-url]'),cBox=$('#amcClientInfo');
 if(cSel&&cBox){
+  /* (31/12/2026) The customer's point of contact from the Party master. Another customer replaces both boxes (blank when
+     none is saved); what was typed before the first customer was chosen stays when that customer has none. */
+  var kN=$('#client_poc_name'),kT=$('#client_poc_number'),kPrev=cSel.value;
   cSel.addEventListener('change',function(){
-    if(!cSel.value){cBox.innerHTML='<div class="cap muted">Choose a customer to see its locations, planters and plants.</div>';return}
+    var id=cSel.value,other=id!==kPrev;
+    if(other&&kPrev&&kN&&kT){kN.value='';kT.value=''}
+    kPrev=id;
+    if(!id){cBox.innerHTML='<div class="cap muted">Choose a customer to see its locations, planters and plants.</div>';return}
     cBox.innerHTML='<div class="cap muted">Loading…</div>';
-    clientInfo(cSel.dataset.infoUrl,cSel.value).then(function(d){
+    clientInfo(cSel.dataset.infoUrl,id).then(function(d){
+      if(cSel.value!==id)return; // another customer was chosen meanwhile
       if(!d){cBox.innerHTML='<div class="cap muted">The customer\'s details could not be loaded.</div>';return}
       var h='<div class="kv"><span>Business segment: <b>'+esc(d.segment||'–')+'</b></span>'+(d.contract?'<span>Active contract: <b>'+esc(d.contract.number)+'</b></span>':'')+'</div>';
       if(!d.lines.length)h+='<div class="cap muted">No location lines in the AMC Client Inventory.</div>';
@@ -143,6 +150,7 @@ if(cSel&&cBox){
         h+='</tbody></table></div>';
       }
       cBox.innerHTML=h;
+      if(other&&kN&&kT&&(d.poc_name||d.poc_number)){kN.value=d.poc_name||'';kT.value=d.poc_number||''}
       // (22/11/2026) the client's gardener, when the box is empty or still holds the previous customer's filled-in one
       var g=$('#gardener_id');
       if(g&&(!g.value||g.value===cSel.dataset.autoGardener)){
